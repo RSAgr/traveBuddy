@@ -82,7 +82,7 @@ TraveBuddy now plans beyond a single ticket:
 - Evaluates transport, hotels, restaurants, and key public-place booking options
 - Builds a timeline with boarding, departure, arrival, hotel check-in/check-out, meals, and destination activities
 - Shows the selected booking combo separately from candidate options
-- Uses mock Ranchi to Puri data for local demos, with synthetic fallback for other destinations
+- Uses a hand-curated Ranchi to Puri catalog for local demos, and generates a believable catalog for any other city pair
 
 ## Technology Stack
 
@@ -96,7 +96,7 @@ TraveBuddy now plans beyond a single ticket:
 - **Smart Contract Language**: PyTeal for contract logic
 
 ### Frontend
-- **Framework**: Next.js with TypeScript
+- **Framework**: React 19 + JavaScript (Vite), React Router
 - **Styling**: Tailwind CSS
 - **State Management**: React Context API
 - **API Integration**: RESTful endpoints to backend
@@ -185,12 +185,13 @@ This design eliminates the need to trust TraveBuddy—you only trust the immutab
 
    Mock mode avoids external travel APIs and blockchain writes. The local development price pipeline uses rich mock data for Ranchi to Puri, including flights, trains, buses, hotels, restaurants, and activities. Synthetic generation remains available as a fallback for other destinations.
 
-   Create a `.env.local` file in the frontend directory with:
+   Add your Google Maps key to `backend/.env` or the root `.env` (it is used by the backend's
+   `/places/autocomplete` endpoint and never sent to the browser):
    ```
-   NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=<your-google-maps-api-key>
+   GOOGLE_MAPS_API_KEY=<your-google-maps-api-key>
    ```
 
-4. Set up the Next.js frontend:
+4. Set up the React frontend:
    ```bash
    cd frontend
    npm install
@@ -205,6 +206,12 @@ This design eliminates the need to trust TraveBuddy—you only trust the immutab
 
 ### Running Locally
 
+No database, API keys or blockchain node are required for the local demo. With
+`MOCK_TRAVEL_DATA_ENABLED=true` (the default) the backend uses the built-in
+travel catalog, and if PostgreSQL is not configured or not running it falls
+back to in-memory storage automatically (set `DATABASE_REQUIRED=true` to make
+PostgreSQL mandatory). `GET /health` reports which mode is active.
+
 1. Start the backend server:
    ```bash
    cd backend
@@ -218,6 +225,10 @@ This design eliminates the need to trust TraveBuddy—you only trust the immutab
    npm run dev
    ```
    The application will be available at `http://localhost:3000`.
+
+### Deploying
+
+See [DEPLOY.md](DEPLOY.md) for a one-server AWS Lightsail deployment with Docker Compose and automatic HTTPS.
 
 ## How It Works
 
@@ -261,7 +272,7 @@ Algorand was chosen for TraveBuddy because of:
 
 ## Project Status
 
-This repository currently has no automated test suite. The typical local development flow is:
+Unit tests for the auto-booking policy live in `backend/tests` (run `python -m unittest discover tests` from `backend`). The typical local development flow is:
 - Install dependencies as shown above
 - Start the API server manually
 - Test through the frontend or API directly

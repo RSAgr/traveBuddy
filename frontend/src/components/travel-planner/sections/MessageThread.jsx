@@ -1,11 +1,7 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
-import { type ChatMessage } from "../plan-types";
 import { responseToHtml } from "../response-to-html";
-import { Send } from "lucide-react";
 
-function AssistantBubble({ text }: { text: string }) {
+function AssistantBubble({ text }) {
     const [html, setHtml] = useState("");
 
     useEffect(() => {
@@ -15,16 +11,13 @@ function AssistantBubble({ text }: { text: string }) {
     return (
         <div className="max-w-[85%]">
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl rounded-bl-sm px-5 py-4 shadow-sm">
-                <div
-                    className="tp-prose text-sm"
-                    dangerouslySetInnerHTML={{ __html: html }}
-                />
+                <div className="tp-prose text-sm" dangerouslySetInnerHTML={{ __html: html }} />
             </div>
         </div>
     );
 }
 
-function UserBubble({ text }: { text: string }) {
+function UserBubble({ text }) {
     const [html, setHtml] = useState("");
 
     useEffect(() => {
@@ -43,14 +36,8 @@ function UserBubble({ text }: { text: string }) {
     );
 }
 
-export default function MessageThread({
-    messages,
-    isStreaming,
-}: {
-    messages: ChatMessage[];
-    isStreaming: boolean;
-}) {
-    const bottomRef = useRef<HTMLDivElement>(null);
+export default function MessageThread({ messages, isStreaming }) {
+    const bottomRef = useRef(null);
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -66,7 +53,7 @@ export default function MessageThread({
                         <UserBubble key={i} text={msg.text} />
                     ) : (
                         <AssistantBubble key={i} text={msg.text} />
-                    )
+                    ),
                 )}
 
                 {isStreaming && (

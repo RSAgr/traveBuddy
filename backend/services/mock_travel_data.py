@@ -1,6 +1,7 @@
+import hashlib
 from copy import deepcopy
 
-from services.api_fetcher import build_price_features, fetch_synthetic_prices
+from services.api_fetcher import build_price_features
 from store.db import PRICE_OVERRIDE_REPOSITORY
 
 
@@ -298,6 +299,111 @@ def _activity_component(option):
     return component
 
 
+def _city(value, fallback):
+    name = str(value or "").split(",")[0].strip()
+    return name.title() if name and name.islower() else (name or fallback)
+
+
+def _clock(minutes):
+    minutes %= 24 * 60
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _span(minutes):
+    return f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def _generic_catalog(constraints):
+    """Build a believable, deterministic catalog for any city pair.
+
+    The hand-curated Ranchi -> Puri catalog is richer; this keeps the demo
+    working for whatever route a user types in.
+    """
+    source = _city(constraints.get("origin") or constraints.get("source"), "Ranchi")
+    destination = _city(constraints.get("destination"), "Puri")
+    seed = int(hashlib.sha256(f"{source.lower()}|{destination.lower()}".encode()).hexdigest()[:8], 16)
+    distance = 300 + seed % 1500  # km
+    src_code, dst_code = source[:3].upper(), destination[:3].upper()
+
+    def flight(name, operator, depart, base, comfort, reliability, refund):
+        air = 60 + distance // 9
+        total = air + 60
+        return {
+            "name": name, "operator": operator,
+            "route": f"{src_code} -> {dst_code}, airport transfer to hotel",
+            "boarding_point": f"{source} Airport", "drop_point": f"{destination} Airport",
+            "reporting_time": _clock(depart - 90), "departure_time": _clock(depart),
+            "arrival_time": _clock(depart + total), "duration": f"{_span(total)} including transfer",
+            "stops": 0, "base_price": base, "baggage": "15kg check-in, 7kg cabin",
+            "refund_policy": refund, "comfort_score": comfort, "reliability_score": reliability,
+        }
+
+    def train(name, number, depart, base, travel_class, comfort, availability):
+        minutes = int(distance / 55 * 60)
+        return {
+            "name": name, "operator": "Indian Railways", "train_number": number,
+            "route": f"{src_code} -> {dst_code}", "boarding_point": f"{source} Junction",
+            "drop_point": f"{destination} Railway Station",
+            "platform_hint": "Platform announced 30-45 minutes before departure",
+            "departure_time": _clock(depart), "arrival_time": _clock(depart + minutes),
+            "duration": _span(minutes), "class": travel_class, "base_price": base,
+            "availability": availability, "comfort_score": comfort, "reliability_score": 7.8,
+        }
+
+    def bus(name, operator, depart, base, seat_type, amenities, comfort):
+        minutes = int(distance / 45 * 60)
+        return {
+            "name": name, "operator": operator, "route": f"{source} -> {destination}",
+            "boarding_point": f"{source} Central Bus Stand", "drop_point": f"{destination} Bus Stand",
+            "reporting_time": _clock(depart - 30), "departure_time": _clock(depart),
+            "arrival_time": _clock(depart + minutes), "duration": _span(minutes),
+            "seat_type": seat_type, "base_price": base, "amenities": amenities,
+            "comfort_score": comfort, "reliability_score": 7.0,
+        }
+
+    def hotel(name, area, base, rating, amenities, room, policy, cancellation, check_in="13:00"):
+        return {
+            "name": name, "area": area, "base_price": base, "rating": rating,
+            "amenities": amenities, "check_in_time": check_in, "check_out_time": "11:00",
+            "room_type": room, "booking_policy": policy, "cancellation": cancellation,
+        }
+
+    flight_base = 3200 + int(distance * 2.1)
+    train_base = 350 + int(distance * 0.95)
+    bus_base = 250 + int(distance * 1.25)
+    hotel_base = 1800 + seed % 1400
+
+    return {
+        "flights": [
+            flight(f"IndiGo {source} to {destination} Saver", "IndiGo", 7 * 60 + 15, flight_base, 8.0, 8.6, "Partially refundable"),
+            flight(f"Air India {source} to {destination} Flex", "Air India", 16 * 60 + 40, int(flight_base * 1.18), 8.5, 8.3, "Refundable with fee"),
+        ],
+        "trains": [
+            train(f"{destination} Express", str(12000 + seed % 7000), 6 * 60 + 5, train_base, "3A", 7.3, "Available"),
+            train(f"{source} {destination} Superfast", str(22000 + seed % 900), 21 * 60 + 10, int(train_base * 1.45), "2A", 7.9, "Limited seats on weekends"),
+        ],
+        "buses": [
+            bus(f"{source} to {destination} AC Sleeper", "IntrCity SmartBus", 20 * 60 + 30, bus_base, "AC Sleeper", ["Charging point", "Blanket", "Water bottle"], 7.0),
+            bus(f"{source} to {destination} Volvo Semi-Sleeper", "State Transport Volvo", 22 * 60, int(bus_base * 0.85), "AC Semi-Sleeper", ["Charging point", "Reading light"], 6.6),
+        ],
+        "hotels": [
+            hotel(f"The {destination} Residency", "City Centre", hotel_base, 4.2, ["Breakfast", "Wi-Fi", "Restaurant"], "Deluxe double room", "Pay at hotel available", "Free cancellation until 24h before check-in"),
+            hotel(f"{destination} Heritage Grand", "Old Town", int(hotel_base * 2.3), 4.6, ["Pool", "Spa", "Breakfast", "Airport shuttle"], "Heritage premium room", "Advance payment required", "Partially refundable", "14:00"),
+            hotel(f"Budget Nest {destination}", "Near railway station", int(hotel_base * 0.62), 3.8, ["Wi-Fi", "24h front desk"], "Standard AC room", "Instant confirmation", "Non-refundable saver rate", "12:00"),
+        ],
+        "restaurants": [
+            {"name": "Spice Route Kitchen", "cuisine": "Regional, North Indian", "area": "City Centre", "price_for_two": 900, "rating": 4.3, "must_try": ["Local thali", "Seasonal curry"], "booking_slot": "Day 1 dinner, 20:00", "booking_required": True},
+            {"name": "The Courtyard Cafe", "cuisine": "Cafe, Continental", "area": "Old Town", "price_for_two": 700, "rating": 4.1, "must_try": ["Cold coffee", "Grilled sandwich"], "booking_slot": "Day 2 lunch, 13:30", "booking_required": False},
+            {"name": f"{destination} Street Food Trail", "cuisine": "Street food", "area": "Main Market", "price_for_two": 400, "rating": 4.4, "must_try": ["Chaat", "Local sweets"], "booking_slot": "Day 2 evening, 18:30", "booking_required": False},
+        ],
+        "activities": [
+            {"name": f"{destination} Heritage Walk", "category": "Heritage", "estimated_cost": 600, "duration": "3h", "best_time": "Morning", "booking_option": "Guided walking tour slot", "booking_required": True, "public_place": True},
+            {"name": f"{destination} City Museum", "category": "Culture", "estimated_cost": 150, "duration": "2h", "best_time": "Afternoon", "booking_option": "Timed entry ticket", "booking_required": True, "public_place": True},
+            {"name": f"{destination} Main Market", "category": "Shopping", "estimated_cost": 0, "duration": "2h", "best_time": "Evening", "booking_option": "Walk-in", "booking_required": False, "public_place": True},
+        ],
+    }
+
+
 def _route_key(constraints):
     return constraints.get("destination") or PURI_TRAVEL_CATALOG["route"]["destination"]
 
@@ -328,8 +434,10 @@ def _apply_price_overrides(components, constraints):
 
 
 def fetch_puri_mock_prices(constraints, poll_cycle=0):
-    if not _is_puri_route(constraints):
-        return fetch_synthetic_prices(constraints, poll_cycle=poll_cycle)
+    if _is_puri_route(constraints):
+        catalog, provider = PURI_TRAVEL_CATALOG, "mock_puri_catalog"
+    else:
+        catalog, provider = _generic_catalog(constraints), "mock_route_catalog"
 
     components = []
     requested_modes = constraints.get("transport_modes", ["flight", "train", "bus"])
@@ -339,19 +447,21 @@ def fetch_puri_mock_prices(constraints, poll_cycle=0):
         if catalog_key:
             components.extend(
                 _transport_component(option, constraints, mode, poll_cycle)
-                for option in PURI_TRAVEL_CATALOG[catalog_key]
+                for option in catalog[catalog_key]
             )
 
     components.extend(
         _hotel_component(option, constraints, poll_cycle)
-        for option in PURI_TRAVEL_CATALOG["hotels"]
+        for option in catalog["hotels"]
     )
     components.extend(
         _restaurant_component(option)
-        for option in PURI_TRAVEL_CATALOG["restaurants"]
+        for option in catalog["restaurants"]
     )
     components.extend(
         _activity_component(option)
-        for option in PURI_TRAVEL_CATALOG["activities"]
+        for option in catalog["activities"]
     )
+    for component in components:
+        component["provider"] = provider
     return _apply_price_overrides(components, constraints)

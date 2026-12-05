@@ -1,15 +1,12 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
-import { type HotelDetails } from "../plan-types";
 import { responseToHtml } from "../response-to-html";
-import { Star, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
+import { Star, ExternalLink, ChevronLeft, ChevronRight, BedDouble } from "lucide-react";
 
-function ImageCarousel({ images, alt }: { images: string[]; alt: string }) {
-    const scrollRef = useRef<HTMLDivElement>(null);
+function ImageCarousel({ images, alt }) {
+    const scrollRef = useRef(null);
     const [activeIdx, setActiveIdx] = useState(0);
 
-    function scroll(dir: 1 | -1) {
+    function scroll(dir) {
         const el = scrollRef.current;
         if (!el) return;
         const next = Math.max(0, Math.min(activeIdx + dir, images.length - 1));
@@ -73,7 +70,7 @@ function ImageCarousel({ images, alt }: { images: string[]; alt: string }) {
     );
 }
 
-function HotelCard({ h }: { h: HotelDetails }) {
+function HotelCard({ h }) {
     const [descHtml, setDescHtml] = useState("");
 
     useEffect(() => {
@@ -83,7 +80,13 @@ function HotelCard({ h }: { h: HotelDetails }) {
     return (
         <div className="tp-hotel-card group">
             {/* Image carousel */}
-            <ImageCarousel images={h.image_urls} alt={h.name} />
+            {h.image_urls?.length ? (
+                <ImageCarousel images={h.image_urls} alt={h.name} />
+            ) : (
+                <div className="h-20 rounded-xl mb-3 bg-gradient-to-br from-[#FF5A1F]/15 to-[#FF8C42]/5 flex items-center justify-center">
+                    <BedDouble className="w-7 h-7 text-[#FF5A1F]/70" />
+                </div>
+            )}
 
             {/* Name */}
             <h3 className="font-semibold text-base text-gray-800 dark:text-gray-100 mb-1 line-clamp-2">
@@ -95,10 +98,11 @@ function HotelCard({ h }: { h: HotelDetails }) {
                 {Array.from({ length: 5 }).map((_, i) => (
                     <Star
                         key={i}
-                        className={`w-3.5 h-3.5 ${i < Math.round(h.rating)
-                            ? "text-amber-400 fill-amber-400"
-                            : "text-gray-300 dark:text-gray-600"
-                            }`}
+                        className={`w-3.5 h-3.5 ${
+                            i < Math.round(h.rating)
+                                ? "text-amber-400 fill-amber-400"
+                                : "text-gray-300 dark:text-gray-600"
+                        }`}
                     />
                 ))}
                 <span className="text-xs text-gray-500 ml-1">{h.rating}</span>
@@ -112,21 +116,26 @@ function HotelCard({ h }: { h: HotelDetails }) {
 
             {/* Footer */}
             <div className="flex items-center justify-between mt-auto pt-2 border-t border-gray-100 dark:border-gray-800">
-                <span className="font-bold text-[#FF5A1F] text-sm">{h.price}</span>
-                <a
-                    href={h.booking_link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
-                >
-                    View option <ExternalLink className="w-3 h-3" />
-                </a>
+                <span className="font-bold text-[#FF5A1F] text-sm">
+                    ₹{Number(h.price).toLocaleString("en-IN")}
+                    <span className="ml-1 text-xs font-normal text-gray-400">per night</span>
+                </span>
+                {h.booking_link && h.booking_link !== "#" && (
+                    <a
+                        href={h.booking_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                        View option <ExternalLink className="w-3 h-3" />
+                    </a>
+                )}
             </div>
         </div>
     );
 }
 
-export default function HotelSection({ hotels }: { hotels: HotelDetails[] }) {
+export default function HotelSection({ hotels }) {
     if (hotels.length === 0) return null;
 
     return (

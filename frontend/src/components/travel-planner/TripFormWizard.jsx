@@ -1,54 +1,27 @@
-"use client";
-
 import { useState, useRef, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
-import { MapPin, Calendar, Users, Wallet, ChevronRight, Plane } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { MapPin, ChevronRight, Plane } from "lucide-react";
 import { useTravelPlanner } from "./travel-planner-context";
-
-/* ─── Types ─── */
-interface TripDetails {
-    startingPoint: string;
-    destination: string;
-    startDate: string;
-    endDate: string;
-    adults: number;
-    children: number;
-    budget: string;
-    bookingTiming: "balanced" | "early" | "postpone";
-    preferences: string;
-}
-
-interface Prediction {
-    description: string;
-    place_id: string;
-}
+import { backendUrl } from "@/lib/config";
 
 /* ─── Custom Places Autocomplete Input ─── */
-function PlacesInput({
-    placeholder,
-    value,
-    onSelect,
-    autoFocus,
-}: {
-    placeholder: string;
-    value: string;
-    onSelect: (place: string) => void;
-    autoFocus?: boolean;
-}) {
+function PlacesInput({ placeholder, value, onSelect, autoFocus }) {
     const [query, setQuery] = useState(value);
-    const [predictions, setPredictions] = useState<Prediction[]>([]);
+    const [predictions, setPredictions] = useState([]);
     const [showDropdown, setShowDropdown] = useState(false);
     const [loading, setLoading] = useState(false);
-    const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const wrapperRef = useRef<HTMLDivElement>(null);
+    const debounceRef = useRef(null);
+    const wrapperRef = useRef(null);
 
     // Sync external value changes
-    useEffect(() => { setQuery(value); }, [value]);
+    useEffect(() => {
+        setQuery(value);
+    }, [value]);
 
     // Close dropdown on outside click
     useEffect(() => {
-        function handleClick(e: MouseEvent) {
-            if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        function handleClick(e) {
+            if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
                 setShowDropdown(false);
             }
         }
@@ -56,14 +29,14 @@ function PlacesInput({
         return () => document.removeEventListener("mousedown", handleClick);
     }, []);
 
-    const fetchPredictions = useCallback(async (input: string) => {
+    const fetchPredictions = useCallback(async (input) => {
         if (input.trim().length < 2) {
             setPredictions([]);
             return;
         }
         setLoading(true);
         try {
-            const res = await fetch("/api/places/autocomplete", {
+            const res = await fetch(`${backendUrl}/places/autocomplete`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ input }),
@@ -82,7 +55,7 @@ function PlacesInput({
         }
     }, []);
 
-    function handleChange(text: string) {
+    function handleChange(text) {
         setQuery(text);
         onSelect(text); // keep parent in sync so "Continue" enables
         setShowDropdown(true);
@@ -91,7 +64,7 @@ function PlacesInput({
         debounceRef.current = setTimeout(() => fetchPredictions(text), 300);
     }
 
-    function handleSelect(prediction: Prediction) {
+    function handleSelect(prediction) {
         setQuery(prediction.description);
         onSelect(prediction.description);
         setShowDropdown(false);
@@ -144,7 +117,7 @@ function PlacesInput({
 
 /* ─── Sub-components ─── */
 
-function NextButton({ onClick, disabled, label = "Continue" }: { onClick: () => void; disabled: boolean; label?: string }) {
+function NextButton({ onClick, disabled, label = "Continue" }) {
     return (
         <button
             type="button"
@@ -162,10 +135,10 @@ function NextButton({ onClick, disabled, label = "Continue" }: { onClick: () => 
 
 /* ─── Main Wizard ─── */
 export default function TripFormWizard() {
-    const router = useRouter();
+    const navigate = useNavigate();
     const { setTripInput } = useTravelPlanner();
     const [step, setStep] = useState(0);
-    const [details, setDetails] = useState<TripDetails>({
+    const [details, setDetails] = useState({
         startingPoint: "",
         destination: "",
         startDate: "",
@@ -177,10 +150,10 @@ export default function TripFormWizard() {
         preferences: "",
     });
 
-    const onStartSelect = useCallback((place: string) => {
+    const onStartSelect = useCallback((place) => {
         setDetails((d) => ({ ...d, startingPoint: place }));
     }, []);
-    const onDestSelect = useCallback((place: string) => {
+    const onDestSelect = useCallback((place) => {
         setDetails((d) => ({ ...d, destination: place }));
     }, []);
 
@@ -191,9 +164,9 @@ export default function TripFormWizard() {
     useEffect(() => {
         setMounted(true);
         if (localStorage.getItem("explorify_trip_session")) {
-            router.replace("/travel-planner");
+            navigate("/travel-planner", { replace: true });
         }
-    }, [router]);
+    }, [navigate]);
 
     if (!mounted) {
         return null; // Prevent hydration errors
@@ -206,14 +179,13 @@ export default function TripFormWizard() {
     /* ─── Handlers ─── */
     function handleSubmit() {
         setTripInput(details);
-        router.push("/travel-planner");
+        navigate("/travel-planner");
     }
 
     return (
         <div className="w-full max-w-xl mx-auto">
             {/* ── Step 0: Starting Point ── */}
             <div className={`tp-field-enter relative z-[5] ${step >= 0 ? "tp-field-visible" : ""}`}>
-
                 <PlacesInput
                     placeholder="Search city…"
                     value={details.startingPoint}
@@ -221,17 +193,13 @@ export default function TripFormWizard() {
                     autoFocus
                 />
                 {step === 0 && (
-                    <NextButton
-                        onClick={() => setStep(1)}
-                        disabled={!details.startingPoint.trim()}
-                    />
+                    <NextButton onClick={() => setStep(1)} disabled={!details.startingPoint.trim()} />
                 )}
             </div>
 
             {/* ── Step 1: Destination ── */}
             {step >= 1 && (
                 <div className="tp-field-enter tp-field-visible mt-8 relative z-[4]">
-
                     <PlacesInput
                         placeholder="Search destination…"
                         value={details.destination}
@@ -239,10 +207,7 @@ export default function TripFormWizard() {
                         autoFocus
                     />
                     {step === 1 && (
-                        <NextButton
-                            onClick={() => setStep(2)}
-                            disabled={!details.destination.trim()}
-                        />
+                        <NextButton onClick={() => setStep(2)} disabled={!details.destination.trim()} />
                     )}
                 </div>
             )}
@@ -250,30 +215,29 @@ export default function TripFormWizard() {
             {/* ── Step 2: Dates ── */}
             {step >= 2 && (
                 <div className="tp-field-enter tp-field-visible mt-8 relative z-[3]">
-
                     <div className="grid grid-cols-2 gap-4">
                         <div>
-                            <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block font-medium">Start date</label>
+                            <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block font-medium">
+                                Start date
+                            </label>
                             <input
                                 type="date"
                                 className={inputClass}
                                 min={today}
                                 value={details.startDate}
-                                onChange={(e) =>
-                                    setDetails((d) => ({ ...d, startDate: e.target.value }))
-                                }
+                                onChange={(e) => setDetails((d) => ({ ...d, startDate: e.target.value }))}
                             />
                         </div>
                         <div>
-                            <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block font-medium">End date</label>
+                            <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block font-medium">
+                                End date
+                            </label>
                             <input
                                 type="date"
                                 className={inputClass}
                                 min={details.startDate || today}
                                 value={details.endDate}
-                                onChange={(e) =>
-                                    setDetails((d) => ({ ...d, endDate: e.target.value }))
-                                }
+                                onChange={(e) => setDetails((d) => ({ ...d, endDate: e.target.value }))}
                             />
                         </div>
                     </div>
@@ -293,7 +257,9 @@ export default function TripFormWizard() {
                         {/* Adults */}
                         <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800/50 rounded-xl px-5 py-3">
                             <div>
-                                <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">Adults</p>
+                                <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                                    Adults
+                                </p>
                                 <p className="text-xs text-gray-400">Age 13+</p>
                             </div>
                             <div className="flex items-center gap-3">
@@ -330,7 +296,9 @@ export default function TripFormWizard() {
                         {/* Children */}
                         <div className="flex items-center justify-between bg-gray-50 dark:bg-gray-800/50 rounded-xl px-5 py-3">
                             <div>
-                                <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">Children</p>
+                                <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                                    Children
+                                </p>
                                 <p className="text-xs text-gray-400">Age 2–12</p>
                             </div>
                             <div className="flex items-center gap-3">
@@ -365,33 +333,32 @@ export default function TripFormWizard() {
                         </div>
                     </div>
 
-                    {step === 3 && (
-                        <NextButton onClick={() => setStep(4)} disabled={false} />
-                    )}
+                    {step === 3 && <NextButton onClick={() => setStep(4)} disabled={false} />}
                 </div>
             )}
 
             {/* ── Step 4: Budget & Preferences ── */}
             {step >= 4 && (
                 <div className="tp-field-enter tp-field-visible mt-8 relative z-[1]">
-
                     <div className="flex flex-col gap-4">
                         <div className="relative">
-                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-semibold text-sm">₹</span>
+                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-semibold text-sm">
+                                ₹
+                            </span>
                             <input
                                 type="number"
                                 className={inputClass + " pl-9"}
                                 placeholder="Total Budget e.g. 5000"
                                 min="0"
                                 value={details.budget}
-                                onChange={(e) =>
-                                    setDetails((d) => ({ ...d, budget: e.target.value }))
-                                }
+                                onChange={(e) => setDetails((d) => ({ ...d, budget: e.target.value }))}
                                 autoFocus
                             />
                         </div>
                         <div>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 mb-2 block font-medium">Booking timing</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mb-2 block font-medium">
+                                Booking timing
+                            </p>
                             <div className="grid gap-2">
                                 {[
                                     {
@@ -402,7 +369,8 @@ export default function TripFormWizard() {
                                     {
                                         value: "postpone",
                                         title: "Postpone as long as possible",
-                                        description: "Wait for better prices and book only near the deadline or if prices may rise.",
+                                        description:
+                                            "Wait for better prices and book only near the deadline or if prices may rise.",
                                     },
                                     {
                                         value: "early",
@@ -416,7 +384,7 @@ export default function TripFormWizard() {
                                         onClick={() =>
                                             setDetails((d) => ({
                                                 ...d,
-                                                bookingTiming: option.value as TripDetails["bookingTiming"],
+                                                bookingTiming: option.value,
                                             }))
                                         }
                                         className={`text-left rounded-xl border px-4 py-3 transition-all ${
@@ -425,8 +393,12 @@ export default function TripFormWizard() {
                                                 : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-[#FF5A1F]/60"
                                         }`}
                                     >
-                                        <span className="block text-sm font-semibold text-gray-900 dark:text-gray-100">{option.title}</span>
-                                        <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">{option.description}</span>
+                                        <span className="block text-sm font-semibold text-gray-900 dark:text-gray-100">
+                                            {option.title}
+                                        </span>
+                                        <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                            {option.description}
+                                        </span>
                                     </button>
                                 ))}
                             </div>
@@ -436,9 +408,7 @@ export default function TripFormWizard() {
                                 className={inputClass + " resize-none h-24"}
                                 placeholder="Any other preferences? (e.g. Vegetarian food only, wheelchair accessible)"
                                 value={details.preferences}
-                                onChange={(e) =>
-                                    setDetails((d) => ({ ...d, preferences: e.target.value }))
-                                }
+                                onChange={(e) => setDetails((d) => ({ ...d, preferences: e.target.value }))}
                             />
                         </div>
                     </div>
@@ -464,10 +434,9 @@ export default function TripFormWizard() {
                 {[0, 1, 2, 3, 4].map((s) => (
                     <div
                         key={s}
-                        className={`h-2 rounded-full transition-all duration-300 ${s <= step
-                            ? "w-6 bg-[#FF5A1F]"
-                            : "w-2 bg-gray-200 dark:bg-gray-700"
-                            }`}
+                        className={`h-2 rounded-full transition-all duration-300 ${
+                            s <= step ? "w-6 bg-[#FF5A1F]" : "w-2 bg-gray-200 dark:bg-gray-700"
+                        }`}
                     />
                 ))}
             </div>

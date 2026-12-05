@@ -111,7 +111,40 @@ def _auto_booking_decision(constraints, ml_signal, now):
     }
 
 
-def _best_bookable_combo(components, tracked_component_types=None, tracked_component_names=None):
+def _party_size(constraints):
+    try:
+        return max(1, int((constraints or {}).get("travelers") or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _with_quantity(component, constraints):
+    """Price a selected option for the whole party and stay length."""
+    constraints = constraints or {}
+    priced = dict(component)
+    if component["type"] == "transport":
+        quantity = _party_size(constraints)
+    elif component["type"] == "stay":
+        try:
+            nights = max(1, int(constraints.get("nights") or 1))
+        except (TypeError, ValueError):
+            nights = 1
+        try:
+            adults = max(1, int(constraints.get("adults") or _party_size(constraints)))
+        except (TypeError, ValueError):
+            adults = 1
+        rooms = (adults + 1) // 2  # two adults per room; children share
+        quantity = nights * rooms
+        priced["nights"] = nights
+        priced["rooms"] = rooms
+    else:
+        quantity = 1
+    priced["quantity"] = quantity
+    priced["line_total"] = component["price"] * quantity
+    return priced
+
+
+def _best_bookable_combo(components, tracked_component_types=None, tracked_component_names=None, constraints=None):
     transport_options = [component for component in components if component["type"] == "transport"]
     stays = [component for component in components if component["type"] == "stay"]
 
@@ -132,7 +165,8 @@ def _best_bookable_combo(components, tracked_component_types=None, tracked_compo
             options = named_options or options
         if options:
             selected.append(min(options, key=lambda component: component["price"]))
-    return selected, sum(component["price"] for component in selected)
+    selected = [_with_quantity(component, constraints) for component in selected]
+    return selected, sum(component["line_total"] for component in selected)
 
 
 def _days_until_deadline(constraints):
@@ -202,9 +236,18 @@ def _fallback_decision(best_cost, budget, ml_signal, days_until_deadline):
     well_under_budget = best_cost <= budget * 0.9
     should_book = near_deadline or predicted_rising or well_under_budget
 
+    if near_deadline:
+        reason = "Departure is less than two days away, so locking in the best in-budget option now."
+    elif predicted_rising:
+        reason = f"The price model expects fares to rise from ₹{current_price:,.0f} toward ₹{predicted_price:,.0f}, so booking before they climb."
+    elif well_under_budget:
+        reason = f"The best combo costs ₹{best_cost:,.0f}, comfortably within your ₹{budget:,.0f} budget."
+    else:
+        reason = "The best combo is close to your budget limit; watching prices for a better moment."
+
     return {
         "decision": BOOK if should_book else WAIT,
-        "reason": "Fallback decision based on budget fit, deadline, and ML price trend.",
+        "reason": reason,
         "confidence": 0.55,
         "requires_human_approval": False,
     }
@@ -327,6 +370,7 @@ def evaluate(constraints, components, price_history, ml_prediction=None, now=Non
         components,
         policy.get("tracked_component_types"),
         policy.get("tracked_component_names"),
+        constraints,
     )
     trend = _price_trend(price_history)
     current_price = price_history[-1]["current_price"] if price_history else None

@@ -4,7 +4,6 @@ import os
 from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
 
-from services.contract_service import deploy_contract
 from services.langgraph_orchestrator import resume_graph, start_graph
 from services.scheduler import run_trip
 from store.db import (
@@ -22,20 +21,43 @@ load_dotenv()
 router = APIRouter()
 
 
+def _mock_mode():
+    return os.getenv("MOCK_TRAVEL_DATA_ENABLED", "true").lower() == "true"
+
+
 def _contract_for(user_address):
-    if os.getenv("MOCK_TRAVEL_DATA_ENABLED", "true").lower() == "true":
+    if _mock_mode():
         return {
             "app_id": "mock-app",
             "user_address": user_address or "mock-user",
             "tx_id": "mock-create-tx",
+            "status": "MOCK",
         }
 
-    contract = deploy_contract(user_address)
+    try:
+        # Imported lazily so the planner runs without the Algorand toolchain.
+        from services.contract_service import deploy_contract
+
+        contract = deploy_contract(user_address)
+    except Exception as exc:
+        print(f"Contract deployment failed, continuing without on-chain escrow: {exc}")
+        return {
+            "app_id": None,
+            "user_address": user_address,
+            "tx_id": None,
+            "status": "UNAVAILABLE",
+            "error": str(exc),
+        }
     return {
         "app_id": contract["app_id"],
         "user_address": user_address,
         "tx_id": contract.get("tx_id"),
+        "status": "DEPLOYED",
     }
+
+
+def _contract_status(contract):
+    return contract.get("status") or ("MOCK" if contract.get("app_id") == "mock-app" else "DEPLOYED")
 
 
 @router.post("/create_trip")
@@ -52,7 +74,8 @@ async def create_trip(data: dict):
         if auto_booking is None and any(key in data for key in ("price_rise_threshold_percent", "max_wait_hours", "booking_deadline")):
             auto_booking = {key: data[key] for key in ("price_rise_threshold_percent", "max_wait_hours", "booking_deadline", "minimum_confidence", "tracked_component_types") if key in data}
             auto_booking["enabled"] = True
-        graph_state = start_graph(user_id, query, auto_booking=auto_booking)
+        trip_details = data.get("trip_details") if isinstance(data.get("trip_details"), dict) else None
+        graph_state = start_graph(user_id, query, auto_booking=auto_booking, trip_details=trip_details)
         constraints = graph_state["constraints"]
 
         if graph_state.get("needs_clarification"):
@@ -79,7 +102,7 @@ async def create_trip(data: dict):
         if graph_state.get("decision"):
             DECISION_REPOSITORY.save(constraints["trip_id"], graph_state["decision"], graph_state.get("ml_prediction"))
         contract = TRIPS[constraints["trip_id"]]["contract"]
-        BLOCKCHAIN_REPOSITORY.save(constraints["trip_id"], contract.get("app_id"), contract.get("tx_id"), "MOCK" if contract.get("app_id") == "mock-app" else "DEPLOYED", {"user_address": contract.get("user_address")})
+        BLOCKCHAIN_REPOSITORY.save(constraints["trip_id"], contract.get("app_id"), contract.get("tx_id"), _contract_status(contract), {"user_address": contract.get("user_address")})
         asyncio.create_task(run_trip(constraints["trip_id"]))
 
         return {
@@ -89,6 +112,8 @@ async def create_trip(data: dict):
             "contract": TRIPS[constraints["trip_id"]]["contract"],
         }
 
+    except HTTPException:
+        raise
     except Exception as exc:
         print("Error in create_trip:", exc)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -123,7 +148,7 @@ async def update_trip_from_user(trip_id: str, data: dict):
             user_address = os.getenv("USER_ADDRESS") or data.get("user_address")
             trip["contract"] = _contract_for(user_address)
             contract = trip["contract"]
-            BLOCKCHAIN_REPOSITORY.save(trip_id, contract.get("app_id"), contract.get("tx_id"), "MOCK" if contract.get("app_id") == "mock-app" else "DEPLOYED", {"user_address": contract.get("user_address")})
+            BLOCKCHAIN_REPOSITORY.save(trip_id, contract.get("app_id"), contract.get("tx_id"), _contract_status(contract), {"user_address": contract.get("user_address")})
         asyncio.create_task(run_trip(trip_id))
 
     TRIP_REPOSITORY.save(trip_id, trip["constraints"], trip["status"])

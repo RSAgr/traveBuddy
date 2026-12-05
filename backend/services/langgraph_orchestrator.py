@@ -47,6 +47,7 @@ class TravelGraphState(TypedDict, total=False):
     resume_existing: bool
     clarification_answered: bool
     optional_clarification_asked: bool
+    trip_details: dict[str, Any] | None
 
 
 def _extract_json(text):
@@ -99,10 +100,64 @@ def _days_to_deadline(constraints):
     return max(0, round((deadline_at - datetime.now(timezone.utc)).total_seconds() / 86400, 2))
 
 
+def _date_to_timestamp(value):
+    try:
+        day = datetime.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return None
+    return int(day.replace(tzinfo=timezone.utc).timestamp())
+
+
+def _constraints_from_trip_details(details):
+    """Structured form input from the UI is more reliable than re-parsing prose."""
+    if not details:
+        return {}
+    constraints = {}
+    source = details.get("source") or details.get("startingPoint")
+    destination = details.get("destination")
+    if source:
+        constraints["source"] = str(source).strip()
+    if destination:
+        constraints["destination"] = str(destination).strip()
+
+    start = _date_to_timestamp(details.get("start_date") or details.get("startDate"))
+    end = _date_to_timestamp(details.get("end_date") or details.get("endDate"))
+    if start:
+        constraints["deadline"] = start
+        constraints["start_date"] = datetime.fromtimestamp(start, timezone.utc).date().isoformat()
+    if start and end and end > start:
+        constraints["nights"] = max(1, round((end - start) / 86400))
+        constraints["end_date"] = datetime.fromtimestamp(end, timezone.utc).date().isoformat()
+
+    try:
+        budget = int(float(details.get("budget")))
+        if budget > 0:
+            constraints["budget"] = budget
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        adults = max(1, int(details.get("adults", 1)))
+        children = max(0, int(details.get("children", 0)))
+        constraints.update({"adults": adults, "children": children, "travelers": adults + children})
+    except (TypeError, ValueError):
+        pass
+
+    modes = details.get("transport_modes")
+    if isinstance(modes, list) and modes:
+        constraints["transport_modes"] = [m for m in modes if m in {"flight", "train", "bus"}] or ["flight", "train", "bus"]
+    if details.get("booking_timing") or details.get("bookingTiming"):
+        constraints["booking_timing"] = details.get("booking_timing") or details.get("bookingTiming")
+    if details.get("preferences"):
+        constraints["preferences"] = str(details["preferences"]).strip()
+    return constraints
+
+
 def _normalise_constraints(parsed, state):
     constraints = {
         **state.get("constraints", {}),
         **parsed,
+        **_constraints_from_trip_details(state.get("trip_details")),
         "trip_id": state["trip_id"],
         "user_id": state["user_id"],
     }
@@ -134,31 +189,61 @@ def _normalise_constraints(parsed, state):
     return constraints
 
 
+def _clean_place(text):
+    return re.sub(r"\s+", " ", text).strip(" .,;")
+
+
 def _fallback_parse(query):
+    """Deterministic parser used in mock mode or when the LLM is unavailable."""
     lower_query = query.lower()
     modes = []
     for mode in ("flight", "train", "bus"):
         if mode in lower_query:
             modes.append(mode)
 
-    budget_match = re.search(r"(?:under|budget|below|within|rs\.?|inr|₹)\s*(?:rs\.?|inr|₹)?\s*(\d{4,6})", lower_query)
-    if not budget_match:
-        budget_match = re.search(r"(\d{4,6})(?!-\d{2}-\d{2})", lower_query)
-    budget = int(budget_match.group(1)) if budget_match else 10000
+    parsed = {}
+    route_match = re.search(r"\bfrom\s+(.+?)\s+to\s+(.+?)(?:\.\s|\.$|\n|,?\s+(?:on|for|under|with|budget)\b|$)", query, re.IGNORECASE | re.MULTILINE)
+    if route_match:
+        parsed["source"] = _clean_place(route_match.group(1))
+        parsed["destination"] = _clean_place(route_match.group(2))
+    else:
+        to_match = re.search(r"\bto\s+([A-Z][\w ,]+?)(?:\.|\n|$)", query)
+        parsed["source"] = "Ranchi"
+        parsed["destination"] = _clean_place(to_match.group(1)) if to_match else "Puri"
 
-    date_match = re.findall(r"20\d{2}-\d{2}-\d{2}", query)
-    if date_match:
-        deadline = int(datetime.fromisoformat(date_match[-1]).replace(tzinfo=timezone.utc).timestamp())
+    # Accept "₹15,000", "Rs. 1,50,000", "budget 12000" and plain numbers.
+    budget_match = re.search(r"(?:budget|under|below|within|rs\.?|inr|₹)\D{0,6}(\d[\d,]{2,})", lower_query)
+    if not budget_match:
+        budget_match = re.search(r"(?<![\d-])(\d{4,7})(?![\d-])", lower_query)
+    try:
+        budget = int(budget_match.group(1).replace(",", "")) if budget_match else 10000
+    except ValueError:
+        budget = 10000
+
+    dates = re.findall(r"20\d{2}-\d{2}-\d{2}", query)
+    if dates:
+        deadline = int(datetime.fromisoformat(dates[0]).replace(tzinfo=timezone.utc).timestamp())
+        parsed["start_date"] = dates[0]
+        if len(dates) > 1:
+            nights = (datetime.fromisoformat(dates[1]) - datetime.fromisoformat(dates[0])).days
+            if nights > 0:
+                parsed["nights"] = nights
+                parsed["end_date"] = dates[1]
     else:
         deadline = 7
 
-    parsed = {
-        "source": "Ranchi",
-        "destination": "Puri" if "puri" in lower_query else "Puri",
+    adults_match = re.search(r"(\d+)\s*adult", lower_query)
+    children_match = re.search(r"(\d+)\s*child", lower_query)
+    if adults_match:
+        adults = max(1, int(adults_match.group(1)))
+        children = int(children_match.group(1)) if children_match else 0
+        parsed.update({"adults": adults, "children": children, "travelers": adults + children})
+
+    parsed.update({
         "budget": budget,
         "deadline": deadline,
         "transport_modes": modes or ["flight", "train", "bus"],
-    }
+    })
     if (
         "postpone booking" in lower_query
         or "postpone as long" in lower_query
@@ -202,13 +287,16 @@ def parse_or_update_constraints(state: TravelGraphState):
             "clarification_question": None,
         }
 
-    try:
-        from services.ai_parser import parse_query_llm
-
-        parsed = parse_query_llm(latest_user_message)
-    except Exception as exc:
-        print(f"Graph parser LLM failed, using fallback parser: {exc}")
+    if os.getenv("MOCK_TRAVEL_DATA_ENABLED", "true").lower() == "true":
         parsed = _fallback_parse(latest_user_message)
+    else:
+        try:
+            from services.ai_parser import parse_query_llm
+
+            parsed = parse_query_llm(latest_user_message)
+        except Exception as exc:
+            print(f"Graph parser LLM failed, using fallback parser: {exc}")
+            parsed = _fallback_parse(latest_user_message)
     constraints = _normalise_constraints(parsed, state)
     return {
         "constraints": constraints,
@@ -246,7 +334,7 @@ def clarify_constraints(state: TravelGraphState):
         return {
             "status": "NEEDS_CLARIFICATION",
             "needs_clarification": True,
-            "clarification_question": f"Please share your {', '.join(missing)} for the Ranchi to Puri trip.",
+            "clarification_question": f"Please share your {', '.join(missing)} for the {constraints.get('source', 'Ranchi')} to {constraints.get('destination', 'Puri')} trip.",
         }
 
     if os.getenv("MOCK_TRAVEL_DATA_ENABLED", "true").lower() == "true":
@@ -458,11 +546,12 @@ def build_travel_graph():
 travel_graph = build_travel_graph()
 
 
-def start_graph(user_id, query, trip_id=None, auto_booking=None):
+def start_graph(user_id, query, trip_id=None, auto_booking=None, trip_details=None):
     trip_id = trip_id or str(uuid.uuid4())
     state = {
         "trip_id": trip_id,
         "user_id": user_id,
+        "trip_details": trip_details,
         "messages": [{"role": "user", "content": query}],
         "status": "STARTED",
         "constraints": {"auto_booking": auto_booking} if auto_booking else {},
@@ -483,6 +572,9 @@ def resume_graph(state, user_message=None, approved=None):
             constraints["nights"] = int(nights_match.group(1))
         if days_match:
             constraints["trip_days"] = int(days_match.group(1))
+        budget_match = re.search(r"(?:budget|₹|rs\.?|inr)\D{0,10}(\d[\d,]{2,})", user_message.lower())
+        if budget_match:
+            constraints["budget"] = int(budget_match.group(1).replace(",", ""))
 
     if user_message and state.get("proposed_updates") and any(
         word in user_message.lower() for word in ["yes", "ok", "sure", "shift", "flexible"]

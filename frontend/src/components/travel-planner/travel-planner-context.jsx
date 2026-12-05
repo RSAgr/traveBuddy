@@ -1,61 +1,36 @@
-"use client";
+import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { emptyPlanState } from "./plan-types";
 
-import {
-    createContext,
-    useContext,
-    useEffect,
-    useState,
-    useCallback,
-    type ReactNode,
-} from "react";
-import {
-    type TripInput,
-    type PlanState,
-    type ChatMessage,
-    emptyPlanState,
-} from "./plan-types";
-
-interface TravelPlannerCtx {
-    ready: boolean;
-    tripId: string | null;
-    setTripId: (id: string | null) => void;
-    tripInput: TripInput | null;
-    setTripInput: (input: TripInput) => void;
-    plan: PlanState;
-    setPlan: React.Dispatch<React.SetStateAction<PlanState>>;
-    messages: ChatMessage[];
-    addMessage: (msg: ChatMessage) => void;
-    saveSession: () => void;
-    resetSession: () => void;
-}
-
-const Ctx = createContext<TravelPlannerCtx>(null!);
+const Ctx = createContext(null);
 
 export function useTravelPlanner() {
     return useContext(Ctx);
 }
 
-export function TravelPlannerProvider({ children }: { children: ReactNode }) {
+export function TravelPlannerProvider({ children }) {
     const [ready, setReady] = useState(false);
-    const [tripId, setTripId] = useState<string | null>(null);
+    const [tripId, setTripId] = useState(null);
 
-    const [tripInput, setTripInput] = useState<TripInput | null>(null);
-    const [plan, setPlan] = useState<PlanState>(emptyPlanState());
-    const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [tripInput, setTripInput] = useState(null);
+    const [plan, setPlan] = useState(emptyPlanState());
+    const [messages, setMessages] = useState([]);
 
-    const addMessage = useCallback((msg: ChatMessage) => {
+    const addMessage = useCallback((msg) => {
         setMessages((prev) => [...prev, msg]);
     }, []);
 
     const saveSession = useCallback(() => {
         if (!tripInput) return;
         try {
-            localStorage.setItem("explorify_trip_session", JSON.stringify({
-                tripId,
-                tripInput,
-                plan,
-                messages,
-            }));
+            localStorage.setItem(
+                "explorify_trip_session",
+                JSON.stringify({
+                    tripId,
+                    tripInput,
+                    plan,
+                    messages,
+                }),
+            );
         } catch (e) {
             console.error("Failed to save session", e);
         }

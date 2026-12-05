@@ -117,10 +117,21 @@ def fetch_synthetic_prices(constraints, poll_cycle=0):
     return components
 
 
+_PAID_API_WARNINGS = set()
+
+
 def fetch_prices(constraints, poll_cycle=0, use_paid_api=True):
     if use_paid_api and os.getenv("PRICE_API_URL"):
-        from services.paid_price_client import fetch_paid_prices
-        return fetch_paid_prices(constraints, poll_cycle=poll_cycle)
+        try:
+            from services.paid_price_client import fetch_paid_prices
+            return fetch_paid_prices(constraints, poll_cycle=poll_cycle)
+        except Exception as exc:
+            # The paid x402 price service is an optional add-on. If it is not
+            # running or not configured, keep planning with the local catalog.
+            message = f"{exc.__class__.__name__}: {exc}"
+            if message not in _PAID_API_WARNINGS:
+                _PAID_API_WARNINGS.add(message)
+                print(f"[prices] Paid price API unavailable, using local catalog instead ({message})")
 
     from services.mock_travel_data import fetch_puri_mock_prices
 

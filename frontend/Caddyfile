@@ -1,0 +1,15 @@
+# SITE_ADDRESS is a domain (e.g. 13.233.10.20.sslip.io or trips.example.com)
+# for automatic HTTPS, or ":80" for plain HTTP.
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	handle_path /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

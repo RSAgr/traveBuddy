@@ -1,0 +1,10 @@
+# What the deployed planner needs. Optional add-ons are in requirements.txt.
+fastapi
+uvicorn[standard]
+python-dotenv
+requests
+langgraph
+joblib
+scikit-learn
+psycopg[binary,pool]
+google-generativeai

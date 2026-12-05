@@ -1,0 +1,4 @@
+# Shell scripts and Caddy config run on Linux servers; keep LF endings.
+*.sh text eol=lf
+Caddyfile text eol=lf
+Dockerfile text eol=lf

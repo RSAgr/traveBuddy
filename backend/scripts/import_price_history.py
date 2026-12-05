@@ -5,6 +5,12 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+import os
+# These scripts exist to write to PostgreSQL; never fall back to memory here.
+os.environ.setdefault("DATABASE_REQUIRED", "true")
 from store.db import PRICE_REPOSITORY
 
 

@@ -1,12 +1,8 @@
-uvicorn
+# Everything, including optional add-ons, for local development.
+-r requirements-core.txt
+# Algorand / x402 paid-price demo (optional)
 py-algorand-sdk
-fastapi
-x402-avm[fastapi,requests,avm]==2.0.2
-google-generativeai
-dotenv
 pyteal
+x402-avm[fastapi,requests,avm]==2.0.2
+# Kafka event demo (optional)
 aiokafka
-joblib
-scikit-learn
-langgraph
-psycopg[binary,pool]

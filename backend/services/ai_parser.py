@@ -1,15 +1,13 @@
-# def parse_query(query: str):
-#     # TODO: Replace with LLM
-#     return {
-#         "destination": "Goa",
-#         "budget": 10000,
-#         "deadline": 1716144000,
-#         "transport_modes": ["flight", "train"]
-#     }
+"""Gemini-backed parser that turns a free-text trip request into constraints."""
 
 import json
+import os
+import re
 from datetime import datetime, timedelta
-    
+
+from dotenv import load_dotenv
+
+
 def build_prompt(query: str):
     return f"""
 You are a travel planning parser.
@@ -18,6 +16,7 @@ Extract structured information from the user query.
 
 Return ONLY valid JSON in this format:
 {{
+  "source": string,
   "destination": string,
   "budget": integer,
   "deadline_days_from_now": integer,
@@ -39,17 +38,6 @@ User Query:
 {query}
 """
 
-# def llm_call(prompt: str):
-#     # Replace with actual Gemini SDK
-    
-
-import json
-import re
-from datetime import datetime, timedelta
-import os
-from dotenv import load_dotenv
-
-
 def extract_json(text: str):
     """
     Extract JSON object from LLM response (handles markdown, extra text)
@@ -70,8 +58,7 @@ def parse_query_llm(query: str):
 
     import google.generativeai as genai
 
-    #genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-    genai.configure(api_key=os.getenv("AIzaSyAdKiRABlAIQzpVQ17DKE8q31IHy3_kGmQ"))
+    genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
     model = genai.GenerativeModel("gemini-2.5-flash")
     prompt = build_prompt(query)
 
@@ -105,6 +92,7 @@ def parse_query_llm(query: str):
 
         parsed = {
             "destination": destination,
+            "source": data.get("source") or "Ranchi",
             "budget": budget,
             "deadline": int(deadline.timestamp()),
             "transport_modes": transport_modes,
@@ -115,13 +103,8 @@ def parse_query_llm(query: str):
         return parsed
 
     except Exception as e:
-        print("❌ LLM parsing failed:", e)
+        print("LLM parsing failed:", e)
         print("Raw response:", raw_text)
-
-        # 🔹 Strong fallback
-        return {
-            "destination": "Goa",
-            "budget": 10000,
-            "deadline": int((datetime.now() + timedelta(days=7)).timestamp()),
-            "transport_modes": ["flight", "train"]
-        }
+        # Let the orchestrator's deterministic parser handle the query instead
+        # of inventing an unrelated trip.
+        raise ValueError(f"Could not parse LLM response: {e}") from e

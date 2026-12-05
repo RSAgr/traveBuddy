@@ -1,11 +1,8 @@
-"use client";
-
 import { useEffect, useState } from "react";
-import { type Activity } from "../plan-types";
 import { responseToHtml } from "../response-to-html";
 import { MapPin } from "lucide-react";
 
-function DayCard({ activity, dayNum }: { activity: Activity; dayNum: number }) {
+function DayCard({ activity, dayNum }) {
     const [html, setHtml] = useState("");
 
     useEffect(() => {
@@ -23,17 +20,12 @@ function DayCard({ activity, dayNum }: { activity: Activity; dayNum: number }) {
                     <p className="text-[10px] uppercase tracking-widest text-gray-400 font-semibold">
                         Day {dayNum}
                     </p>
-                    <h3 className="font-bold text-base text-gray-800 dark:text-gray-100">
-                        {activity.title}
-                    </h3>
+                    <h3 className="font-bold text-base text-gray-800 dark:text-gray-100">{activity.title}</h3>
                 </div>
             </div>
 
             {/* Rendered markdown plan */}
-            <div
-                className="tp-prose text-base leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: html }}
-            />
+            <div className="tp-prose text-base leading-relaxed" dangerouslySetInnerHTML={{ __html: html }} />
 
             {/* Google Maps link */}
             {activity.google_map_url && (
@@ -51,11 +43,7 @@ function DayCard({ activity, dayNum }: { activity: Activity; dayNum: number }) {
     );
 }
 
-export default function ItinerarySection({
-    itinerary,
-}: {
-    itinerary: Activity[];
-}) {
+export default function ItinerarySection({ itinerary }) {
     if (itinerary.length === 0) return null;
 
     return (
