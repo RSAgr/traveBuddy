@@ -1,10 +1,10 @@
 # SITE_ADDRESS is a domain (e.g. 13.233.10.20.sslip.io or trips.example.com)
 # for automatic HTTPS, or ":80" for plain HTTP.
-{$SITE_ADDRESS::80} {
+{$SITE_ADDRESS::10000} {
 	encode gzip
 
 	handle_path /api/* {
-		reverse_proxy backend:8000
+		reverse_proxy {$BACKEND_URL:backend:8000}
 	}
 
 	handle {

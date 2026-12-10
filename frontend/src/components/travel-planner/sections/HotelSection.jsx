@@ -74,7 +74,7 @@ function HotelCard({ h }) {
     const [descHtml, setDescHtml] = useState("");
 
     useEffect(() => {
-        responseToHtml(h.description, false).then(setDescHtml);
+        responseToHtml(h.description).then(setDescHtml);
     }, [h.description]);
 
     return (

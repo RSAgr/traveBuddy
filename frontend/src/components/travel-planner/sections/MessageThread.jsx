@@ -5,7 +5,7 @@ function AssistantBubble({ text }) {
     const [html, setHtml] = useState("");
 
     useEffect(() => {
-        responseToHtml(text, false).then(setHtml);
+        responseToHtml(text).then(setHtml);
     }, [text]);
 
     return (
@@ -21,7 +21,7 @@ function UserBubble({ text }) {
     const [html, setHtml] = useState("");
 
     useEffect(() => {
-        responseToHtml(text, false).then(setHtml);
+        responseToHtml(text).then(setHtml);
     }, [text]);
 
     return (

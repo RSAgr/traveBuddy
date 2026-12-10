@@ -4,5 +4,3 @@
 py-algorand-sdk
 pyteal
 x402-avm[fastapi,requests,avm]==2.0.2
-# Kafka event demo (optional)
-aiokafka

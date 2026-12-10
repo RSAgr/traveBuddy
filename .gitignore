@@ -51,4 +51,6 @@ htmlcov/
 
 # Misc
 *.swp
-.github/
+.github/*
+!.github/workflows/
+!.github/workflows/**

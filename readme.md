@@ -110,7 +110,6 @@ The backend follows a service-oriented architecture with clear separation of con
 - **ai_parser.py**: Parses user travel requirements into structured constraints using LLM
 - **langgraph_orchestrator.py**: Maintains conversation state, asks clarifying questions, chooses search tools, and coordinates ML/decision/booking flow
 - **search_tools.py**: Exposes transport and hotel search tools to the orchestration layer
-- **constraint_service.py**: Normalizes and validates trip constraints
 - **scheduler.py**: Async monitoring loop that triggers booking decisions at optimal times
 - **decision_engine.py**: LLM decision agent plus deterministic policy validation for BOOK/WAIT decisions
 - **ml_service.py**: ML abstraction for price prediction, trend, and confidence signals
