@@ -23,7 +23,7 @@ export default function TripDetailsPage() {
             <div className="relative z-10 flex flex-col items-center px-4 pt-28 pb-20">
                 {/* Title */}
                 <h1 className="text-3xl md:text-5xl font-extrabold text-white text-center mb-3 drop-shadow-lg">
-                    Plan your <span className="text-[#FF5A1F]">dream trip</span>
+                    Let&apos;s plan your <span className="text-[#FF5A1F]">trip</span>
                 </h1>
                 <p className="text-white/80 text-center text-sm md:text-base mb-10 max-w-md">
                     We&apos;ll craft the perfect itinerary for you, with best booking links across all
