@@ -1,3 +1,4 @@
+import { voiceBase } from "./voice/endpoint";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapPin, ChevronRight, Plane } from "lucide-react";
@@ -130,8 +131,19 @@ function NextButton({ onClick, disabled, label = "Continue" }) {
 /* ─── Main Wizard ─── */
 export default function TripFormWizard() {
     const navigate = useNavigate();
-    const { tripInput, setTripInput } = useTravelPlanner();
+    const { tripInput, setTripInput, conversation } = useTravelPlanner();
     const [step, setStep] = useState(0);
+    const [gemini, setGemini] = useState(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        fetch(`${voiceBase}/voice/config`, { signal: controller.signal }).then(r => r.json())
+            .then(config => {
+                setGemini(config.gemini === true);
+            }).catch(() => {
+                if (!controller.signal.aborted) setGemini(false);
+            });
+        return () => controller.abort();
+    }, []);
     const [details, setDetails] = useState({
         startingPoint: "",
         destination: "",
@@ -179,6 +191,24 @@ export default function TripFormWizard() {
 
     return (
         <div className="w-full max-w-xl mx-auto">
+            {step === 0 && !details.startingPoint && gemini === false && (
+                <p className="mb-4 text-center text-sm">
+                    <a className="underline underline-offset-4" href="/travebuddy-demo.mp4" target="_blank" rel="noopener noreferrer">
+                        Watch the Gemini Live voice demo
+                    </a>
+                </p>
+            )}
+            {step === 0 && !details.startingPoint && gemini && (
+                <div className="mb-5">
+                    <button type="button" onClick={() => conversation.current.open(today)}
+                        className="w-full rounded-2xl bg-orange-700 py-3.5 text-white font-semibold hover:bg-orange-800">
+                        Start hands-free with Gemini Live
+                    </button>
+                    <p className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                        Speak naturally and interrupt anytime. Google receives audio and trip details. Use sample data. Say “plan my trip” to submit or “stop” to end the call.
+                    </p>
+                </div>
+            )}
             {/* ── Step 0: Starting Point ── */}
             <div className={`tp-field-enter relative z-[5] ${step >= 0 ? "tp-field-visible" : ""}`}>
                 <PlacesInput

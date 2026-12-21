@@ -1,6 +1,7 @@
 # What the deployed planner needs. Optional add-ons are in requirements.txt.
 fastapi
 uvicorn[standard]
+websockets>=14
 python-dotenv
 requests
 langgraph

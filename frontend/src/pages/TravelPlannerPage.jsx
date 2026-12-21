@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useRef, useCallback, useState, useImperativeHandle } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTravelPlanner } from "@/components/travel-planner/useTravelPlanner";
 import { tripInputSummary, tripInputToPrompt } from "@/components/travel-planner/plan-types";
@@ -10,6 +10,7 @@ import { backendUrl } from "@/lib/config";
 
 const MODE_LABEL = { flight: "Flight", train: "Train", bus: "Bus", cab: "Cab", hotel: "Hotel" };
 const POLL_INTERVAL_MS = 4000;
+const SEARCH_TIMEOUT_MS = 5 * 60 * 1000;
 
 function formatInr(value) {
     return `₹${Math.round(Number(value) || 0).toLocaleString("en-IN")}`;
@@ -95,6 +96,8 @@ export default function TravelPlannerPage() {
         addMessage,
         saveSession,
         resetSession,
+        reviseByVoice,
+        conversation,
     } = useTravelPlanner();
 
     const [input, setInput] = useState("");
@@ -264,7 +267,7 @@ export default function TravelPlannerPage() {
 
             try {
                 const res = await fetch(`${backendUrl}/create_trip`, {
-                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]),
+                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(SEARCH_TIMEOUT_MS)]),
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -368,7 +371,7 @@ export default function TravelPlannerPage() {
         activeRequest.current = controller;
         try {
             const res = await fetch(`${backendUrl}/trip/${tripId}/message`, {
-                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]),
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(SEARCH_TIMEOUT_MS)]),
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -406,6 +409,8 @@ export default function TravelPlannerPage() {
             setFunctionCalls([]);
         }
     }
+
+    useImperativeHandle(reviseByVoice, () => handleSend);
 
     const hasOutbound = (plan.outbound.cabs?.length ?? 0) > 0 || (plan.outbound.trains?.length ?? 0) > 0;
     const hasHotels = plan.hotels.length > 0;
@@ -451,6 +456,7 @@ export default function TravelPlannerPage() {
                     )}
                     <button
                         onClick={() => {
+                            conversation.current?.end();
                             resetSession();
                             navigate("/travel-planner/details");
                         }}
@@ -621,12 +627,13 @@ export default function TravelPlannerPage() {
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
+                            if (input.trim() && !isPolling && !booked) conversation.current?.waitForTypedReply();
                             handleSend(input);
                         }}
                         className="flex gap-2 bg-white/80 dark:bg-gray-900/80 backdrop-blur-lg p-2 rounded-full border border-gray-200 dark:border-gray-800 shadow-2xl"
                     >
                         <input
-                            className="flex-1 bg-transparent px-5 py-3 text-sm outline-none placeholder:text-gray-400 dark:text-gray-100"
+                            className="min-w-0 flex-1 bg-transparent px-5 py-3 text-sm outline-none placeholder:text-gray-400 dark:text-gray-100"
                             placeholder={
                                 booked ? "Trip complete. Select Re-plan to start again." :
                                 isPolling ? "Waiting for booking execution…" : "Ask for changes or details…"

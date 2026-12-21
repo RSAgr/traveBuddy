@@ -13,6 +13,7 @@ load_dotenv(BACKEND_DIR.parent / ".env")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
+from gemini_preview import public_router  # noqa: E402
 from routes.trip import router  # noqa: E402
 from routes.price_api import router as price_router  # noqa: E402
 from routes.places import router as places_router  # noqa: E402
@@ -50,6 +51,7 @@ app.add_middleware(
 )
 app.include_router(router)
 app.include_router(places_router)
+app.include_router(public_router)
 
 
 @app.get("/health")

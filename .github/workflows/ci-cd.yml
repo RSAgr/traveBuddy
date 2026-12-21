@@ -44,6 +44,7 @@ jobs:
       - name: Lint
         run: npm run lint --if-present
         continue-on-error: true # Existing lint findings are advisory until cleaned up.
+      - run: node --test tests/*.test.js
       - run: npm run build
         env:
           VITE_BACKEND_URL: /api

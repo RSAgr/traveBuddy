@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { TravelPlannerContext as Ctx } from "./useTravelPlanner";
 import { emptyPlanState } from "./plan-types";
 
@@ -20,6 +20,9 @@ export function TravelPlannerProvider({ children }) {
     const [tripInput, setTripInput] = useState(saved.tripInput ?? null);
     const [plan, setPlan] = useState(saved.plan ?? emptyPlanState);
     const [messages, setMessages] = useState(saved.messages ?? []);
+    // Session controls deliberately stay out of persisted trip data.
+    const conversation = useRef(null);
+    const reviseByVoice = useRef(null);
 
     const addMessage = useCallback((msg) => {
         setMessages((prev) => [...prev, msg]);
@@ -67,6 +70,8 @@ export function TravelPlannerProvider({ children }) {
                 addMessage,
                 saveSession,
                 resetSession,
+                conversation,
+                reviseByVoice,
             }}
         >
             {children}

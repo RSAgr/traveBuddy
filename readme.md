@@ -1,12 +1,29 @@
 # TraveBuddy
 
-[**Open the live demo**](https://travebuddy-34rq.onrender.com/) · [**Watch the 53-second walkthrough**](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4) · [Check API health](https://travebuddy-api.onrender.com/health)
+[**Open the live demo**](https://travebuddy-34rq.onrender.com/) · [**Watch the 2:08 voice and planner demo**](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4) · [Check API health](https://travebuddy-api.onrender.com/health)
 
 TraveBuddy compares travel options, checks your budget, and builds an itinerary. The public demo uses sample inventory and simulated bookings. It does not buy tickets, charge money, or write to a blockchain.
 
-[![Watch the TraveBuddy demo showing a Ranchi to Puri trip by train and flight](docs/travebuddy-preview.jpg)](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4)
+[![Watch the TraveBuddy demo with Gemini Live, microphone shutdown, spoken results and a budget revision](docs/travebuddy-preview.jpg)](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4)
 
-The video shows how to revise a budget in chat and compare an overnight train with a daytime flight. Both trips have the same checkout date. The train arrives a day later, so the planner charges for one fewer hotel night. [Download the MP4 from GitHub](https://github.com/RSAgr/traveBuddy/raw/refs/heads/main/frontend/public/travebuddy-demo.mp4).
+| Video | What to watch for |
+| --- | --- |
+| [0:00](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4#t=0) | A traveller gives the route, dates and budget. Gemini Live reads the details back. |
+| [0:44](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4#t=44) | “Plan my trip” submits the search. The mic turns off and the dashboard opens. |
+| [0:52](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4#t=52) | Gemini reads the simulated total aloud with the mic off. |
+| [1:15](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4#t=75) | Use the form, revise a budget in chat and compare train and flight options. |
+
+The voice chapter uses a synthetic traveller, recorded Gemini Live replies and screens from a local test of the app. Pauses are shortened. [Download the MP4 from GitHub](https://github.com/RSAgr/traveBuddy/raw/refs/heads/main/frontend/public/travebuddy-demo.mp4).
+
+## Try voice planning
+
+When the server has voice enabled, choose **Start hands-free with Gemini Live** and allow microphone access. Google receives the audio and trip details. Use sample data.
+
+> Ranchi to Puri tomorrow for two days, one adult, a budget of twenty-five thousand rupees, flights only.
+
+Check the draft and say **“plan my trip”** to submit. The call closes automatically. Keep the tab open to hear the result, or use **Mute result** or **Play result**. Say **“stop”** during a conversation to end it without submitting. If the quote exceeds your budget, choose **Resume voice** or type a new budget in chat.
+
+If the voice button is unavailable, use the form and chat or follow the [Gemini Live setup guide](VOICE.md).
 
 ## Try the demo
 

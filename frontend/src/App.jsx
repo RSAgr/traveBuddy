@@ -2,10 +2,12 @@ import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { TravelPlannerProvider } from "@/components/travel-planner/travel-planner-context";
 import TravelPlannerPage from "@/pages/TravelPlannerPage";
 import TripDetailsPage from "@/pages/TripDetailsPage";
+import Conversation from "@/components/travel-planner/voice/Conversation";
 
 function TravelPlannerLayout() {
     return (
         <TravelPlannerProvider>
+            <Conversation />
             <Outlet />
         </TravelPlannerProvider>
     );
