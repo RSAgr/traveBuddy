@@ -1,8 +1,12 @@
 # TraveBuddy
 
-[**Open the live demo**](https://travebuddy-34rq.onrender.com/) · [Check API health](https://travebuddy-api.onrender.com/health)
+[**Open the live demo**](https://travebuddy-34rq.onrender.com/) · [**Watch the 53-second walkthrough**](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4) · [Check API health](https://travebuddy-api.onrender.com/health)
 
 TraveBuddy compares travel options, checks your budget, and builds an itinerary. The public demo uses sample inventory and simulated bookings. It does not buy tickets, charge money, or write to a blockchain.
+
+[![Watch the TraveBuddy demo showing a Ranchi to Puri trip by train and flight](docs/travebuddy-preview.jpg)](https://travebuddy-34rq.onrender.com/travebuddy-demo.mp4)
+
+The video shows how to revise a budget in chat and compare an overnight train with a daytime flight. Both trips have the same checkout date. The train arrives a day later, so the planner charges for one fewer hotel night. [Download the MP4 from GitHub](https://github.com/RSAgr/traveBuddy/raw/refs/heads/main/frontend/public/travebuddy-demo.mp4).
 
 ## Try the demo
 
@@ -11,7 +15,7 @@ TraveBuddy compares travel options, checks your budget, and builds an itinerary.
 3. Enter **25000** as the total budget in rupees, select **Book early**, and enter `Flight only` in the preferences field. Click **Plan My Trip**.
 4. Review the selected flight and hotel, the total, and the booking timeline. The other transport and hotel cards show alternatives.
 
-To try the chat flow, select **Re-plan** and repeat with a **500** rupee budget. When the planner asks for a higher budget, reply with `budget 25000`.
+To reproduce the train example in the video, select **Re-plan**, leave preferences blank, and enter **500** as the budget. When the planner asks for a higher budget, reply with `budget 25000`. The sample prices can change between checks.
 
 The first request can take a little longer while the server starts. If a saved trip expires after a server restart, select **Re-plan** to start again.
 
