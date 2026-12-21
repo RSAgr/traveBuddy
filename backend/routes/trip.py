@@ -124,6 +124,8 @@ async def update_trip_from_user(trip_id: str, data: dict):
     trip = TRIPS.get(trip_id)
     if not trip:
         raise HTTPException(status_code=404, detail="Trip not found")
+    if trip.get("status") == "BOOKED":
+        raise HTTPException(status_code=409, detail="Trip already booked. Use Re-plan to start a new trip.")
 
     graph_state = resume_graph(
         trip.get("graph_state", {}),

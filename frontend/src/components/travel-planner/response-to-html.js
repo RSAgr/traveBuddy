@@ -1,11 +1,5 @@
-import { marked, Renderer } from "marked";
-
-const renderer = new Renderer();
-renderer.link = ({ href, title, text }) => {
-    const titleAttr = title ? ` title="${title}"` : "";
-    return `<a href="${href}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
-};
-marked.use({ renderer });
+import { marked } from "marked";
+import DOMPurify from "dompurify";
 
 const PLACEHOLDER = "https://placehold.net/default.svg";
 const PLACES_REGEX = /https:\/\/places\.googleapis\.com\/v1\/[^\s)]+/g;
@@ -19,5 +13,8 @@ export async function responseToHtml(markdown) {
 
     markdown = markdown.replaceAll(PLACES_REGEX, PLACEHOLDER);
     markdown = markdown.replaceAll("cid=metasearch|googleflights", "cid=metasearch%7Cgoogleflights");
-    return await marked.parse(markdown);
+    return DOMPurify.sanitize(await marked.parse(markdown), {
+        ALLOWED_TAGS: ["p", "br", "strong", "em", "ul", "ol", "li", "code", "pre", "a", "blockquote"],
+        ALLOWED_ATTR: ["href", "title"],
+    });
 }

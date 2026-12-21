@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
-from services.itinerary_builder import build_booking_itinerary
+from services.itinerary_builder import build_booking_itinerary, stay_dates
 
 
 load_dotenv()
@@ -149,11 +149,23 @@ def _best_bookable_combo(components, tracked_component_types=None, tracked_compo
     stays = [component for component in components if component["type"] == "stay"]
 
     if not transport_options or not stays:
-        return None, float("inf")
+        return None, None
 
     stay = min(stays, key=lambda component: component["price"])
-    best_transport = min(transport_options, key=lambda component: component["price"])
-    selected = [best_transport, stay]
+    # A cheaper fare may require more hotel nights. Compare whole-party totals.
+    pairs = []
+    for transport in transport_options:
+        arrival, checkout = stay_dates(constraints or {}, transport)
+        nights = (checkout - arrival).days
+        if nights < 1:
+            continue
+        pairs.append([
+            _with_quantity(transport, constraints),
+            _with_quantity(stay, {**(constraints or {}), "nights": nights}),
+        ])
+    if not pairs:
+        return None, None
+    selected = min(pairs, key=lambda pair: sum(item["line_total"] for item in pair))
     tracked_component_types = set(tracked_component_types or [])
     tracked_component_names = set(tracked_component_names or [])
     # Optional public-place/restaurant selections are included in the actual
@@ -164,8 +176,7 @@ def _best_bookable_combo(components, tracked_component_types=None, tracked_compo
             named_options = [component for component in options if component.get("name") in tracked_component_names]
             options = named_options or options
         if options:
-            selected.append(min(options, key=lambda component: component["price"]))
-    selected = [_with_quantity(component, constraints) for component in selected]
+            selected.append(_with_quantity(min(options, key=lambda component: component["price"]), constraints))
     return selected, sum(component["line_total"] for component in selected)
 
 
@@ -372,6 +383,14 @@ def evaluate(constraints, components, price_history, ml_prediction=None, now=Non
         policy.get("tracked_component_names"),
         constraints,
     )
+    if not best_combo:
+        reason = ("No available journey and hotel fit these dates. "
+                  "Use Re-plan to change the dates or choose a different route.")
+        return {
+            "decision": WAIT, "reason": reason, "confidence": 1.0, "validated": True,
+            "requires_human_approval": False, "hard_constraint_failures": [reason],
+            "selected_components": [], "cost": None, "needs_new_dates": True,
+        }
     trend = _price_trend(price_history)
     current_price = price_history[-1]["current_price"] if price_history else None
     observed_increase_percent = None

@@ -1,22 +1,18 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapPin, ChevronRight, Plane } from "lucide-react";
-import { useTravelPlanner } from "./travel-planner-context";
+import { useTravelPlanner } from "./useTravelPlanner";
 import { backendUrl } from "@/lib/config";
 
 /* ─── Custom Places Autocomplete Input ─── */
 function PlacesInput({ placeholder, value, onSelect, autoFocus }) {
-    const [query, setQuery] = useState(value);
     const [predictions, setPredictions] = useState([]);
     const [showDropdown, setShowDropdown] = useState(false);
     const [loading, setLoading] = useState(false);
     const debounceRef = useRef(null);
     const wrapperRef = useRef(null);
 
-    // Sync external value changes
-    useEffect(() => {
-        setQuery(value);
-    }, [value]);
+    useEffect(() => () => clearTimeout(debounceRef.current), []);
 
     // Close dropdown on outside click
     useEffect(() => {
@@ -56,7 +52,6 @@ function PlacesInput({ placeholder, value, onSelect, autoFocus }) {
     }, []);
 
     function handleChange(text) {
-        setQuery(text);
         onSelect(text); // keep parent in sync so "Continue" enables
         setShowDropdown(true);
 
@@ -65,7 +60,6 @@ function PlacesInput({ placeholder, value, onSelect, autoFocus }) {
     }
 
     function handleSelect(prediction) {
-        setQuery(prediction.description);
         onSelect(prediction.description);
         setShowDropdown(false);
         setPredictions([]);
@@ -81,7 +75,7 @@ function PlacesInput({ placeholder, value, onSelect, autoFocus }) {
                 type="text"
                 className={inputClass}
                 placeholder={placeholder}
-                value={query}
+                value={value}
                 onChange={(e) => handleChange(e.target.value)}
                 onFocus={() => predictions.length > 0 && setShowDropdown(true)}
                 autoFocus={autoFocus}
@@ -136,7 +130,7 @@ function NextButton({ onClick, disabled, label = "Continue" }) {
 /* ─── Main Wizard ─── */
 export default function TripFormWizard() {
     const navigate = useNavigate();
-    const { setTripInput } = useTravelPlanner();
+    const { tripInput, setTripInput } = useTravelPlanner();
     const [step, setStep] = useState(0);
     const [details, setDetails] = useState({
         startingPoint: "",
@@ -157,20 +151,21 @@ export default function TripFormWizard() {
         setDetails((d) => ({ ...d, destination: place }));
     }, []);
 
-    const today = new Date().toISOString().split("T")[0];
+    const now = new Date();
+    const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const validDates = details.startDate >= today && details.endDate > details.startDate;
+    const validBudget = Number.isSafeInteger(Number(details.budget)) && Number(details.budget) > 0;
+    const validRoute = details.startingPoint.trim() && details.destination.trim() &&
+        details.startingPoint.trim().toLowerCase() !== details.destination.trim().toLowerCase();
 
     // If there's already a saved session, redirect to the dashboard
-    const [mounted, setMounted] = useState(false);
     useEffect(() => {
-        setMounted(true);
-        if (localStorage.getItem("explorify_trip_session")) {
+        if (tripInput) {
             navigate("/travel-planner", { replace: true });
         }
-    }, [navigate]);
+    }, [navigate, tripInput]);
 
-    if (!mounted) {
-        return null; // Prevent hydration errors
-    }
+    if (tripInput) return null;
 
     const inputClass =
         "w-full px-5 py-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 " +
@@ -207,7 +202,7 @@ export default function TripFormWizard() {
                         autoFocus
                     />
                     {step === 1 && (
-                        <NextButton onClick={() => setStep(2)} disabled={!details.destination.trim()} />
+                        <NextButton onClick={() => setStep(2)} disabled={!validRoute} />
                     )}
                 </div>
             )}
@@ -241,10 +236,13 @@ export default function TripFormWizard() {
                             />
                         </div>
                     </div>
+                    {details.startDate && details.endDate && !validDates && (
+                        <p role="alert">Choose a start date of today or later and an end date after it.</p>
+                    )}
                     {step === 2 && (
                         <NextButton
                             onClick={() => setStep(3)}
-                            disabled={!details.startDate || !details.endDate}
+                            disabled={!validDates}
                         />
                     )}
                 </div>
@@ -349,7 +347,7 @@ export default function TripFormWizard() {
                                 type="number"
                                 className={inputClass + " pl-9"}
                                 placeholder="Total Budget e.g. 5000"
-                                min="0"
+                                min="1"
                                 value={details.budget}
                                 onChange={(e) => setDetails((d) => ({ ...d, budget: e.target.value }))}
                                 autoFocus
@@ -413,11 +411,13 @@ export default function TripFormWizard() {
                         </div>
                     </div>
 
-                    {/* CTA */}
+                    {!validRoute && <p role="alert">Choose two different cities.</p>}
+                    {details.budget && !validBudget && <p role="alert">Enter a positive budget in whole rupees.</p>}
+                    <p className="mt-4 text-sm">Demo only. Prices are simulated and no tickets are purchased.</p>
                     <button
                         type="button"
                         onClick={handleSubmit}
-                        disabled={!details.budget}
+                        disabled={!validRoute || !validDates || !validBudget}
                         className="mt-6 w-full inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl
                                    bg-gradient-to-r from-[#FF5A1F] to-[#FF8C42] text-white font-bold text-base
                                    hover:from-[#e14f1c] hover:to-[#e07a35] disabled:opacity-30 disabled:cursor-not-allowed

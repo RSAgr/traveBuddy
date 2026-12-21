@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from services.decision_engine import _best_bookable_combo
 
 
 def route_for(constraints):
@@ -36,6 +37,10 @@ def snapshot_for(trip_id, constraints, components):
     if not bookable_components:
         bookable_components = [component for component in components if component["type"] in {"transport", "stay"}]
     total_cost = sum(component["price"] for component in bookable_components)
+    if not tracked_names and tracked_types == {"transport", "stay"}:
+        selected, cost = _best_bookable_combo(components, constraints=constraints)
+        if selected:
+            bookable_components, total_cost = selected, cost
     transport_modes = [component["mode"] for component in components if component["type"] == "transport"]
     primary_component = next((component for component in components if component["type"] == "transport"), components[0])
     features = {

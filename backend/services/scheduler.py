@@ -63,6 +63,12 @@ async def run_trip(trip_id):
 
             contract = trip.get("contract") or {}
             failures = decision.get("hard_constraint_failures") or []
+            if decision.get("needs_new_dates"):
+                graph_state["needs_clarification"] = True
+                graph_state["clarification_question"] = decision["reason"]
+                trip["status"] = "NEEDS_CLARIFICATION"
+                TRIP_REPOSITORY.save(trip_id, trip["constraints"], trip["status"])
+                break
             if decision["decision"] != "BOOK" and any("budget" in failure for failure in failures):
                 # Waiting will not fix a plan that is over budget; ask the user.
                 budget = trip["constraints"].get("budget") or 0

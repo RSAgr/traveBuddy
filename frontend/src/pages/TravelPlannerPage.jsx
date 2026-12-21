@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useTravelPlanner } from "@/components/travel-planner/travel-planner-context";
+import { useTravelPlanner } from "@/components/travel-planner/useTravelPlanner";
 import { tripInputSummary, tripInputToPrompt } from "@/components/travel-planner/plan-types";
 import TransportSection from "@/components/travel-planner/sections/TransportSection";
 import HotelSection from "@/components/travel-planner/sections/HotelSection";
@@ -86,7 +86,6 @@ function bookingMessage(data) {
 export default function TravelPlannerPage() {
     const navigate = useNavigate();
     const {
-        ready,
         tripId,
         setTripId,
         tripInput,
@@ -103,12 +102,14 @@ export default function TravelPlannerPage() {
     const [functionCalls, setFunctionCalls] = useState([]);
     const [decisionSummary, setDecisionSummary] = useState(null);
     const [copiedTripId, setCopiedTripId] = useState(false);
+    const booked = Boolean(tripId && messages.some(m => m.bookedTripId === tripId));
     const hasInitiated = useRef(false);
     const alreadyBookedRef = useRef(false);
     const pollingIntervalRef = useRef(null);
     const pollFailuresRef = useRef(0);
     const messagesRef = useRef(messages);
-    messagesRef.current = messages;
+    useEffect(() => { messagesRef.current = messages; }, [messages]);
+    const activeRequest = useRef(null);
 
     const stopPolling = useCallback(() => {
         if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current);
@@ -118,6 +119,7 @@ export default function TravelPlannerPage() {
     }, []);
 
     useEffect(() => () => {
+        activeRequest.current?.abort();
         if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current);
     }, []);
 
@@ -127,12 +129,19 @@ export default function TravelPlannerPage() {
             if (pollingIntervalRef.current) {
                 clearInterval(pollingIntervalRef.current);
             }
+            activeRequest.current?.abort();
+            const controller = new AbortController();
+            activeRequest.current = controller;
             pollFailuresRef.current = 0;
             setIsPolling(true);
+            let pending = false;
             const tick = async () => {
+                if (pending || controller.signal.aborted) return;
+                pending = true;
                 try {
-                    const res = await fetch(`${backendUrl}/status/${currentTripId}`);
-                    pollFailuresRef.current = 0;
+                    const res = await fetch(`${backendUrl}/status/${currentTripId}`, {
+                        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
+                    });
                     if (res.status === 404) {
                         stopPolling();
                         setTripId(null);
@@ -142,8 +151,10 @@ export default function TravelPlannerPage() {
                         });
                         return;
                     }
-                    if (!res.ok) return;
+                    if (!res.ok) throw new Error(`Status request failed (${res.status})`);
                     const data = await res.json();
+                    if (controller.signal.aborted) return;
+                    pollFailuresRef.current = 0;
 
                     if (data.last_decision) {
                         const decision = data.last_decision;
@@ -222,6 +233,7 @@ export default function TravelPlannerPage() {
                         }
                     }
                 } catch (e) {
+                    if (controller.signal.aborted) return;
                     console.error("Polling error", e);
                     pollFailuresRef.current += 1;
                     if (pollFailuresRef.current >= 3) {
@@ -231,6 +243,8 @@ export default function TravelPlannerPage() {
                             text: `I lost the connection to the TraveBuddy backend at \`${backendUrl}\`. Make sure it is running, then send a message to resume.`,
                         });
                     }
+                } finally {
+                    pending = false;
                 }
             };
             tick();
@@ -245,9 +259,12 @@ export default function TravelPlannerPage() {
             setIsPolling(true);
             setFunctionCalls(["Agent Analyzing Request..."]);
             alreadyBookedRef.current = false;
+            const controller = new AbortController();
+            activeRequest.current = controller;
 
             try {
                 const res = await fetch(`${backendUrl}/create_trip`, {
+                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]),
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -277,6 +294,7 @@ export default function TravelPlannerPage() {
                     return;
                 }
                 const data = await res.json();
+                if (controller.signal.aborted) return;
                 if (data.trip_id) {
                     setTripId(data.trip_id);
                     if (data.clarification_question) {
@@ -293,6 +311,7 @@ export default function TravelPlannerPage() {
                     setFunctionCalls([]);
                 }
             } catch (e) {
+                if (controller.signal.aborted) return;
                 console.error(e);
                 addMessage({
                     role: "assistant",
@@ -307,36 +326,34 @@ export default function TravelPlannerPage() {
 
     /* ── Initial prompt on mount ── */
     useEffect(() => {
-        if (!ready || !tripInput || hasInitiated.current) return;
-        hasInitiated.current = true;
-
-        if (messages.length > 0) {
-            // Already started (e.g refreshed), resume polling if we have tripId
-            if (tripId) pollTrip(tripId);
-            return;
-        }
-
-        addMessage({ role: "user", text: tripInputSummary(tripInput) });
-        const prompt = tripInputToPrompt(tripInput);
-        startTrip(prompt, tripInput);
-    }, [ready, tripInput, addMessage, messages.length, startTrip, tripId, pollTrip]);
+        if (!tripInput || hasInitiated.current) return;
+        // Cancel the first setup during StrictMode's mount check.
+        const timer = setTimeout(() => {
+            hasInitiated.current = true;
+            if (tripId) {
+                pollTrip(tripId);
+                return;
+            }
+            addMessage({ role: "user", text: tripInputSummary(tripInput) });
+            startTrip(tripInputToPrompt(tripInput), tripInput);
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [tripInput, addMessage, startTrip, tripId, pollTrip]);
 
     /* ── Redirect or load saved session ── */
     useEffect(() => {
-        if (ready && !tripInput && !hasInitiated.current && !tripId) {
+        if (!tripInput && !hasInitiated.current && !tripId) {
             navigate("/travel-planner/details", { replace: true });
         }
-    }, [ready, tripInput, navigate, tripId]);
+    }, [tripInput, navigate, tripId]);
 
-    /* ── Save session when done ── */
+    // Save the ID during monitoring so refresh resumes the same trip.
     useEffect(() => {
-        if (!isPolling && ready && tripInput && hasInitiated.current) {
-            saveSession();
-        }
-    }, [isPolling, ready, tripInput, saveSession]);
+        saveSession();
+    }, [saveSession]);
 
     async function handleSend(text) {
-        if (!text.trim() || isPolling) return;
+        if (!text.trim() || isPolling || booked) return;
         const message = text.trim();
         addMessage({ role: "user", text: message });
         setInput("");
@@ -347,13 +364,16 @@ export default function TravelPlannerPage() {
 
         setIsPolling(true);
         setFunctionCalls(["Updating trip constraints..."]);
+        const controller = new AbortController();
+        activeRequest.current = controller;
         try {
             const res = await fetch(`${backendUrl}/trip/${tripId}/message`, {
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]),
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     message,
-                    approved: /\b(yes|approve|book|confirm|go ahead)\b/i.test(message),
+                    approved: /^(yes|approve|book|confirm|go ahead)[.!]?$/i.test(message),
                 }),
             });
             if (!res.ok) {
@@ -364,6 +384,7 @@ export default function TravelPlannerPage() {
                 return;
             }
             const data = await res.json();
+            if (controller.signal.aborted) return;
             if (data.clarification_question) {
                 addMessage({ role: "assistant", text: data.clarification_question });
                 setIsPolling(false);
@@ -378,6 +399,7 @@ export default function TravelPlannerPage() {
             }
             pollTrip(tripId);
         } catch (e) {
+            if (controller.signal.aborted) return;
             console.error(e);
             addMessage({ role: "assistant", text: "I could not update the trip. Please try again." });
             setIsPolling(false);
@@ -396,7 +418,7 @@ export default function TravelPlannerPage() {
         setTimeout(() => setCopiedTripId(false), 1500);
     }
 
-    if (!ready) {
+    if (!tripInput) {
         return (
             <div className="flex items-center justify-center min-h-[60vh]">
                 <div className="w-10 h-10 border-3 border-[#FF5A1F] border-t-transparent rounded-full animate-spin mx-auto" />
@@ -606,15 +628,17 @@ export default function TravelPlannerPage() {
                         <input
                             className="flex-1 bg-transparent px-5 py-3 text-sm outline-none placeholder:text-gray-400 dark:text-gray-100"
                             placeholder={
+                                booked ? "Trip complete. Select Re-plan to start again." :
                                 isPolling ? "Waiting for booking execution…" : "Ask for changes or details…"
                             }
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
-                            disabled={isPolling}
+                            disabled={isPolling || booked}
                         />
                         <button
                             type="submit"
-                            disabled={isPolling || !input.trim()}
+                            aria-label="Send message"
+                            disabled={isPolling || booked || !input.trim()}
                             className="px-5 py-3 rounded-full bg-[#FF5A1F] text-white font-semibold text-sm hover:bg-[#e14f1c] disabled:opacity-30 transition"
                         >
                             <Send className="w-4 h-4" />

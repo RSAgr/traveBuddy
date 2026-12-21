@@ -1,26 +1,32 @@
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { TravelPlannerContext as Ctx } from "./useTravelPlanner";
 import { emptyPlanState } from "./plan-types";
 
-const Ctx = createContext(null);
-
-export function useTravelPlanner() {
-    return useContext(Ctx);
+function readSession() {
+    try {
+        const data = JSON.parse(localStorage.getItem("explorify_trip_session"));
+        if (typeof data?.tripId === "string" && data.tripId && data.tripInput &&
+            Array.isArray(data.messages) && data.messages.every(m => typeof m?.text === "string") &&
+            data.plan?.outbound && Array.isArray(data.plan.hotels)) return data;
+    } catch {
+        // Storage can be blocked or contain an incomplete earlier session.
+    }
+    return {};
 }
 
 export function TravelPlannerProvider({ children }) {
-    const [ready, setReady] = useState(false);
-    const [tripId, setTripId] = useState(null);
-
-    const [tripInput, setTripInput] = useState(null);
-    const [plan, setPlan] = useState(emptyPlanState());
-    const [messages, setMessages] = useState([]);
+    const [saved] = useState(readSession);
+    const [tripId, setTripId] = useState(saved.tripId ?? null);
+    const [tripInput, setTripInput] = useState(saved.tripInput ?? null);
+    const [plan, setPlan] = useState(saved.plan ?? emptyPlanState);
+    const [messages, setMessages] = useState(saved.messages ?? []);
 
     const addMessage = useCallback((msg) => {
         setMessages((prev) => [...prev, msg]);
     }, []);
 
     const saveSession = useCallback(() => {
-        if (!tripInput) return;
+        if (!tripInput || !tripId) return;
         try {
             localStorage.setItem(
                 "explorify_trip_session",
@@ -37,34 +43,20 @@ export function TravelPlannerProvider({ children }) {
     }, [tripId, tripInput, plan, messages]);
 
     const resetSession = useCallback(() => {
-        localStorage.removeItem("explorify_trip_session");
+        try {
+            localStorage.removeItem("explorify_trip_session");
+        } catch {
+            // Continue in memory when storage is disabled.
+        }
         setTripId(null);
         setTripInput(null);
         setPlan(emptyPlanState());
         setMessages([]);
     }, []);
 
-    useEffect(() => {
-        // Hydrate from localStorage
-        const saved = localStorage.getItem("explorify_trip_session");
-        if (saved) {
-            try {
-                const data = JSON.parse(saved);
-                setTripId(data.tripId || null);
-                setTripInput(data.tripInput);
-                setPlan(data.plan);
-                setMessages(data.messages);
-            } catch (err) {
-                console.error("Failed to parse saved session", err);
-            }
-        }
-        setReady(true);
-    }, []);
-
     return (
         <Ctx.Provider
             value={{
-                ready,
                 tripId,
                 setTripId,
                 tripInput,

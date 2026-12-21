@@ -41,20 +41,33 @@ def _component_label(component):
     return component.get("name") or component.get("operator") or component.get("mode", "Option")
 
 
+def stay_dates(constraints, transport):
+    """Use the same arrival and checkout dates for pricing and the timeline."""
+    start = _date_from_deadline(constraints)
+    nights = int(constraints.get("nights") or max(1, int(constraints.get("trip_days", 2)) - 1))
+    arrival = start
+    if transport and transport.get("departure_time"):
+        departure = _sort_minutes(transport["departure_time"])
+        duration = re.match(r"(\d+)\s*h(?:\s*(\d+)\s*m)?", transport.get("duration") or "")
+        if duration:
+            minutes = int(duration[1]) * 60 + int(duration[2] or 0)
+            arrival += timedelta(days=(departure + minutes) // 1440)
+        elif transport.get("arrival_time") and _sort_minutes(transport["arrival_time"]) < departure:
+            arrival += timedelta(days=1)
+    # The wizard sets nights to the span between the two travel dates.
+    # Without a fixed end date, a requested stay starts on arrival.
+    checkout = (start if constraints.get("end_date") else arrival) + timedelta(days=nights)
+    return arrival, checkout
+
+
 def build_booking_itinerary(constraints, selected_components, all_components):
     transport = next((component for component in selected_components if component["type"] == "transport"), None)
     hotel = next((component for component in selected_components if component["type"] == "stay"), None)
     restaurants = [component for component in all_components if component["type"] == "restaurant"][:2]
     activities = [component for component in all_components if component["type"] == "activity"][:3]
     start_date = _date_from_deadline(constraints)
-    nights = int(constraints.get("nights") or max(1, int(constraints.get("trip_days", 2)) - 1))
-    checkout_date = start_date + timedelta(days=nights)
-    arrival_date = start_date
-    if transport and _sort_minutes(transport.get("arrival_time")) < _sort_minutes(transport.get("departure_time")):
-        arrival_date = start_date + timedelta(days=1)  # overnight journey
-    if arrival_date >= checkout_date:
-        checkout_date = arrival_date + timedelta(days=1)
-    stay_days = max(1, (checkout_date - arrival_date).days)
+    arrival_date, checkout_date = stay_dates(constraints, transport)
+    stay_days = (checkout_date - arrival_date).days
     arrival_minutes = _sort_minutes(transport.get("arrival_time")) if transport else 0
 
     timeline = []
@@ -138,7 +151,7 @@ def build_booking_itinerary(constraints, selected_components, all_components):
         "route": f"{constraints.get('source', 'Ranchi')} to {constraints.get('destination', 'Puri')}",
         "start_date": start_date.isoformat(),
         "checkout_date": checkout_date.isoformat(),
-        "nights": nights,
+        "nights": stay_days,
         "travelers": constraints.get("travelers") or constraints.get("adults") or "as requested",
         "timeline": timeline,
         "bookable_public_places": [
