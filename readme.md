@@ -8,8 +8,8 @@ TraveBuddy compares travel options, checks your budget, and builds an itinerary.
 
 1. Select **Ranchi, Jharkhand, India** as the origin and **Puri, Odisha, India** as the destination.
 2. Choose a future departure date and an end date two days later. Keep one adult and no children.
-3. Enter **25000** as the total budget in rupees, select **Book early**, and click **Plan My Trip**.
-4. Review the selected train and hotel, the total, and the booking timeline. The other transport and hotel cards show alternatives.
+3. Enter **25000** as the total budget in rupees, select **Book early**, and enter `Flight only` in the preferences field. Click **Plan My Trip**.
+4. Review the selected flight and hotel, the total, and the booking timeline. The other transport and hotel cards show alternatives.
 
 To try the chat flow, select **Re-plan** and repeat with a **500** rupee budget. When the planner asks for a higher budget, reply with `budget 25000`.
 
