@@ -10,6 +10,51 @@ test("voice supports the HTTPS proxy and a separate API host", () => {
     assert.equal(voiceSocketUrl("https://api.example", page), "wss://api.example/voice/gemini");
 });
 
+test("a fresh call retries brief server contention, respects cancellation and stops after two retries", async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const sockets = [], errors = [];
+    const mocks = {
+        location: { protocol: "https:", host: "site.example" },
+        WebSocket: class {
+            constructor() { sockets.push(this); }
+            close() { this.onclose(); }
+        },
+        AudioContext: class {
+            constructor() { this.audioWorklet = { addModule: async () => {} }; }
+            async resume() {}
+            async close() {}
+        },
+    };
+    for (const [key, value] of Object.entries(mocks)) {
+        const prior = Object.getOwnPropertyDescriptor(globalThis, key);
+        Object.defineProperty(globalThis, key, { value, configurable: true });
+        t.after(() => prior ? Object.defineProperty(globalThis, key, prior) : Reflect.deleteProperty(globalThis, key));
+    }
+    const start = () => startGeminiCall({ status() {}, finish: reason => { errors.push(reason); call.close(); } });
+    const busy = () => sockets.at(-1).onmessage({ data: JSON.stringify({ type: "error", code: "busy" }) });
+    let call = start();
+    await call.start();
+    busy();
+    call.close();
+    t.mock.timers.tick(3000);
+    assert.equal(sockets.length, 1);
+    call = start();
+    await call.start();
+    busy();
+    t.mock.timers.tick(750);
+    assert.equal(sockets.length, 3);
+    sockets[1].onclose();
+    busy();
+    t.mock.timers.tick(1500);
+    assert.equal(sockets.length, 4);
+    assert.deepEqual(errors, []);
+    busy();
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /busy/);
+    t.mock.timers.tick(35000);
+    assert.equal(sockets.length, 4);
+});
+
 test("Gemini waits for authorization, streams audio, handles interruption and submits once", async t => {
     let ws, capture, micRequested = 0, stopped = 0, interrupted = 0, closed = false;
     const sent = [], trips = [], errors = [];

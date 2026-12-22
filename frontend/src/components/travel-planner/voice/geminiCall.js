@@ -15,7 +15,8 @@ const errors = {
 };
 
 export function startGeminiCall({ dialogue, assistant, user, status, finish, level, resume }) {
-    let socket, context, stream, capture, source, timer;
+    let socket, context, stream, capture, source, timer, retryTimer;
+    let retries = 0;
     let closed = false;
     let ready = false;
     let input = "";
@@ -111,6 +112,15 @@ export function startGeminiCall({ dialogue, assistant, user, status, finish, lev
             return;
         }
         const event = JSON.parse(data);
+        // The preceding call or readout may still be releasing the server's
+        // single voice slot. Retry only before a microphone has been requested.
+        if (event.type === "error" && event.code === "busy" && !ready && retries < 2) {
+            const previous = socket;
+            socket = null;
+            previous.close();
+            retryTimer = setTimeout(connect, 750 * ++retries);
+            return;
+        }
         if (event.type === "error") return fail(event.code);
         if (event.type === "ready" && !ready) {
             ready = true;
@@ -153,27 +163,38 @@ export function startGeminiCall({ dialogue, assistant, user, status, finish, lev
         }
     }
 
+    function connect() {
+        if (closed) return;
+        try {
+            const ws = new WebSocket(voiceSocketUrl());
+            socket = ws;
+            ws.binaryType = "arraybuffer";
+            ws.onmessage = event => {
+                if (ws !== socket) return;
+                try { receive(event); } catch { fail("provider"); }
+            };
+            ws.onerror = ws.onclose = () => { if (ws === socket) fail("provider"); };
+        } catch {
+            fail("provider");
+        }
+    }
+
     async function start() {
         status("Connecting to Gemini");
         timer = setTimeout(() => fail(ready ? "mic" : "provider"), 35000);
         try {
             context = new AudioContext();
             await Promise.all([context.resume(), context.audioWorklet.addModule("/voice-capture.js")]);
-            if (closed) return;
-            socket = new WebSocket(voiceSocketUrl());
-            socket.binaryType = "arraybuffer";
-            socket.onmessage = event => {
-                try { receive(event); } catch { fail("provider"); }
-            };
-            socket.onerror = socket.onclose = () => fail("provider");
+            connect();
         } catch {
-            fail(socket ? "provider" : "playback");
+            fail("playback");
         }
     }
 
     function disconnect() {
         closed = true;
         clearTimeout(timer);
+        clearTimeout(retryTimer);
         stream?.getTracks().forEach(track => track.stop());
         source?.disconnect();
         if (capture) capture.port.onmessage = null;
