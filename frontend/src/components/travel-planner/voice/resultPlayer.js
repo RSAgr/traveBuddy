@@ -1,4 +1,4 @@
-import { voiceSocketUrl } from "./endpoint.js";
+import { endVoiceSocket, voiceSocketUrl } from "./endpoint.js";
 
 // Only plays server audio. This path never acquires a microphone or accepts tools.
 export function createResultPlayer(context, onState) {
@@ -10,7 +10,7 @@ export function createResultPlayer(context, onState) {
     function disconnect() {
         const old = socket;
         socket = null;
-        old?.close();
+        endVoiceSocket(old);
     }
 
     function stop() {
@@ -62,7 +62,7 @@ export function createResultPlayer(context, onState) {
     function connect(text, attempt = 0) {
         let ws;
         try {
-            ws = new WebSocket(voiceSocketUrl());
+            ws = new WebSocket(voiceSocketUrl() + "?mode=readout");
             socket = ws;
             ws.binaryType = "arraybuffer";
         } catch {

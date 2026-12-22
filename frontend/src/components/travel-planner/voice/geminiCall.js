@@ -1,4 +1,4 @@
-import { voiceSocketUrl } from "./endpoint.js";
+import { endVoiceSocket, voiceSocketUrl } from "./endpoint.js";
 
 const errors = {
     key: "Google couldn’t authorize the Gemini key. Use the trip form for now.",
@@ -201,7 +201,8 @@ export function startGeminiCall({ dialogue, assistant, user, status, finish, lev
         capture?.port.close();
         capture?.disconnect();
         clearAudio();
-        socket?.close();
+        if (ready) endVoiceSocket(socket);
+        else socket?.close();
     }
 
     return {

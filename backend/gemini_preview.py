@@ -92,8 +92,10 @@ def setup():
     }}
 
 
-def to_google(frame):
+def to_google(frame, *, readout=False):
     if frame.get("bytes") is not None:
+        if readout:
+            raise ValueError("A result cannot receive microphone audio")
         audio = frame["bytes"]
         if not 0 < len(audio) <= 8192 or len(audio) % 2:
             raise ValueError("Invalid PCM packet")
@@ -105,6 +107,10 @@ def to_google(frame):
     if len(raw) > 12000:
         raise ValueError("Frame too large")
     obj = json.loads(raw)
+    if obj.get("type") == "end":
+        return None
+    if readout and obj.get("type") != "planner":
+        raise ValueError("A result requires a planner update")
     if obj.get("type") == "start":
         return {"realtimeInput": {"text": "Greet me briefly and ask for my trip details."}}
     if obj.get("type") == "planner" and isinstance(obj.get("text"), str):
@@ -120,9 +126,10 @@ def to_google(frame):
     raise ValueError("Unsupported input")
 
 
-async def upload(client, remote):
+async def upload(client, remote, readout=False):
     remaining = 6_000_000
     controls = 40
+    sent_result = False
     while True:
         frame = await client.receive()
         if frame["type"] == "websocket.disconnect":
@@ -133,10 +140,17 @@ async def upload(client, remote):
         if remaining < 0 or controls < 0:
             await client.send_json({"type": "error", "code": "quota"})
             return
-        await remote.send(json.dumps(to_google(frame)))
+        payload = to_google(frame, readout=readout)
+        if payload is None:
+            return
+        if readout:
+            if sent_result:
+                raise ValueError("Only one planner update per result")
+            sent_result = True
+        await remote.send(json.dumps(payload))
 
 
-async def download(client, remote):
+async def download(client, remote, readout=False):
     async for raw in remote:
         event = json.loads(raw)
         if "error" in event:
@@ -148,24 +162,33 @@ async def download(client, remote):
             await client.send_json({"type": "cancel", "ids": event["toolCallCancellation"].get("ids", [])})
         content = event.get("serverContent", {})
         if content:
-            await client.send_json({"type": "turn", **{key: content[key] for key in
+            turn = {"type": "turn", **{key: content[key] for key in
                 ("interrupted", "inputTranscription", "outputTranscription", "turnComplete")
-                if key in content}})
+                if key in content}}
+            if not readout:
+                await client.send_json(turn)
             if not content.get("interrupted"):
                 for part in content.get("modelTurn", {}).get("parts", []):
                     data = part.get("inlineData", {})
                     if data.get("mimeType", "").startswith("audio/pcm"):
                         await client.send_bytes(base64.b64decode(data["data"], validate=True))
+            if readout:
+                await client.send_json(turn)
+            # A result has exactly one turn. Free the slot even if the proxy
+            # delays forwarding a browser WebSocket close.
+            if readout and content.get("turnComplete"):
+                return
 
 
-async def bridge(client, remote):
+async def bridge(client, remote, readout=False):
     await remote.send(json.dumps(setup()))
     ack = json.loads(await asyncio.wait_for(remote.recv(), 15))
     if "setupComplete" not in ack:
         await client.send_json({"type": "error", "code": "setup"})
         return
     await client.send_json({"type": "ready"})
-    tasks = [asyncio.create_task(upload(client, remote)), asyncio.create_task(download(client, remote))]
+    tasks = [asyncio.create_task(upload(client, remote, readout)),
+             asyncio.create_task(download(client, remote, readout))]
     try:
         done, _ = await asyncio.wait(tasks, timeout=180, return_when=asyncio.FIRST_COMPLETED)
         if not done:
@@ -228,7 +251,7 @@ async def serve_voice(client, key, public=False):
         async with busy:
             async with connect(UPSTREAM, additional_headers={"x-goog-api-key": key},
                                open_timeout=10, close_timeout=2, max_size=4_194_304) as remote:
-                await bridge(client, remote)
+                await bridge(client, remote, readout=client.query_params.get("mode") == "readout")
     except WebSocketDisconnect:
         return
     except InvalidStatus as exc:

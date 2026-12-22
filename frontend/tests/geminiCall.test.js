@@ -134,5 +134,6 @@ test("Gemini waits for authorization, streams audio, handles interruption and su
     assert.equal(sent.at(-1).type, "planner");
     emit({ type: "turn", inputTranscription: { text: "Stop." }, turnComplete: true });
     assert.equal(stopped, 1);
+    assert.equal(sent.at(-1).type, "end");
     assert(closed);
 });

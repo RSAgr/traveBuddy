@@ -79,6 +79,47 @@ def test_gemini_bridge_with_fake_provider():
     asyncio.run(scenario())
 
 
+def test_readout_releases_slot_after_last_audio_without_browser_disconnect():
+    async def scenario():
+        events = []
+        browser = asyncio.Queue()
+        await browser.put({"type": "websocket.receive", "text": '{"type":"planner","text":"Total 1200"}'})
+        result_sent = asyncio.Event()
+
+        class Remote:
+            async def send(self, raw):
+                if "realtimeInput" in json.loads(raw):
+                    result_sent.set()
+
+            async def recv(self):
+                return '{"setupComplete":{}}'
+
+            async def __aiter__(self):
+                await result_sent.wait()
+                yield json.dumps({"serverContent": {"turnComplete": True, "modelTurn": {"parts": [
+                    {"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "AgM="}}
+                ]}}})
+                await asyncio.Future()
+
+        async def record(event):
+            events.append(event)
+
+        client = SimpleNamespace(receive=browser.get, send_json=record, send_bytes=record)
+        await asyncio.wait_for(gemini.bridge(client, Remote(), readout=True), 1)
+        assert events == [{"type": "ready"}, b"\x02\x03", {"type": "turn", "turnComplete": True}]
+
+    asyncio.run(scenario())
+
+
+def test_end_signal_is_local_and_readout_refuses_mic():
+    client = SimpleNamespace(receive=AsyncMock(return_value={"type": "websocket.receive", "text": '{"type": "end"}'}))
+    remote = SimpleNamespace(send=AsyncMock())
+    asyncio.run(gemini.upload(client, remote))
+    remote.send.assert_not_awaited()
+    with pytest.raises(ValueError):
+        gemini.to_google({"bytes": b"\x00\x01"}, readout=True)
+
+
 def test_public_voice_requires_dedicated_key_and_expected_origin(monkeypatch):
     monkeypatch.delenv("TRAVEBUDDY_VOICE_ORIGIN", raising=False)
     monkeypatch.delenv("GEMINI_VOICE_KEY", raising=False)

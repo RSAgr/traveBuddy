@@ -44,6 +44,7 @@ test("a result starts a playback-only connection and finishes after all audio dr
     assert.equal(sockets.length, 0);
     player.play("Total 12,000 rupees.");
     await Promise.resolve();
+    assert.match(sockets[0].url, /gemini\?mode=readout$/);
     sockets[0].emit({ type: "ready" });
     assert.equal(sockets[0].sent.type, "planner");
     assert.match(sockets[0].sent.text, /12,000 rupees/);
